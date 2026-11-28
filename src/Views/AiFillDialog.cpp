@@ -192,7 +192,7 @@ void AiFillDialog::suggestClicked()
             }
             QString text = tr("%1: %2").arg(dutyName(proposal.dutyTypeId), names.value(proposal.memberId));
             if (proposal.supportMemberId > 0) {
-                text += tr("  (Backup: %1)").arg(names.value(proposal.supportMemberId));
+                text += QStringLiteral("  ·  ") + names.value(proposal.supportMemberId);
             }
             auto *item = new QListWidgetItem(text, m_proposalList);
             item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);

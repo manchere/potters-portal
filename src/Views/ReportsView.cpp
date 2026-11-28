@@ -131,9 +131,6 @@ namespace
                 if (!note.isEmpty()) {
                     servingCell += tag(note, c);
                 }
-            } else {
-                servingCell = QStringLiteral("<span style='color:%1; font-weight:600;'>%2</span>")
-                    .arg(c.warn, esc(QCoreApplication::translate("ReportsView", "Nobody assigned")));
             }
             const QString backupCell = row.supportMemberId > 0
                 ? esc(row.supportMemberName)

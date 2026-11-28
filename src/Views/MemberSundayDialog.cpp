@@ -152,7 +152,9 @@ MemberSundayDialog::MemberSundayDialog(
         if (duty.memberId() == member.id()) {
             QStringList detail;
             const QString backup = memberName(duty.supportMemberId());
-            detail << (backup.isEmpty() ? tr("No backup") : tr("Backup: %1").arg(backup));
+            if (!backup.isEmpty()) {
+                detail << backup;
+            }
             if (!duty.notes().isEmpty()) {
                 detail << duty.notes();
             }
@@ -161,7 +163,7 @@ MemberSundayDialog::MemberSundayDialog(
         } else if (duty.supportMemberId() == member.id()) {
             const QString main = memberName(duty.memberId());
             addLine(backingLayout, dutyName,
-                    main.isEmpty() ? tr("Nobody assigned yet") : tr("Covering for %1").arg(main));
+                    main.isEmpty() ? QString() : tr("Covering for %1").arg(main));
             ++backing;
         }
     }

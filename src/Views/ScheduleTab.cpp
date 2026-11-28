@@ -459,18 +459,16 @@ bool ScheduleTab::eventFilter(QObject *watched, QEvent *event)
     return QWidget::eventFilter(watched, event);
 }
 
-// "Backup", the backup's small badge and their name on one line (or a
-// dash), so the badge sits level with the caption instead of under it.
-// The name shortens before the badge or caption would be hidden.
+// The backup's small badge and their name on one line (or a dash), with
+// no caption -- hovering says "Backup". The name shortens before the
+// badge would be hidden.
 QWidget *ScheduleTab::buildBackupLine(const Duty &duty, QWidget *parent)
 {
     auto *line = new QWidget(parent);
     auto *layout = new QHBoxLayout(line);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
-    auto *caption = new QLabel(tr("Backup"), line);
-    caption->setObjectName(QStringLiteral("dutyCaption"));
-    layout->addWidget(caption, 0, Qt::AlignVCenter);
+    line->setToolTip(tr("Backup"));
     const User backup = duty.supportMemberId() > 0 ? m_userController->userById(duty.supportMemberId()) : User();
     if (backup.id() >= 0) {
         layout->addWidget(MemberBadge::make(backup.name(), backup.color(), 20, line), 0, Qt::AlignVCenter);
@@ -533,7 +531,7 @@ QWidget *ScheduleTab::buildRow(const Duty &duty)
     }
     layout->addWidget(member.id() >= 0
         ? buildMemberColumn(member.name(), QStringLiteral("dutyMemberName"), duty.notes(), row)
-        : buildMemberColumn(tr("Nobody assigned"), QStringLiteral("dutyUnfilled"), duty.notes(), row));
+        : buildMemberColumn(QString(), QStringLiteral("dutyUnfilled"), duty.notes(), row));
     layout->addSpacing(kNameToDutyGap);
     layout->addWidget(buildDutyContent(duty, row), 1);
     if (m_isAdmin && selectedSundayEditable()) {

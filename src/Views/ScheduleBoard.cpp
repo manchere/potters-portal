@@ -447,7 +447,8 @@ QWidget *ScheduleBoard::buildServing(const BoardDuty &duty, bool editable, QWidg
         }
         content = chip;
     } else {
-        auto *nobody = new QLabel(tr("Nobody assigned"), owner);
+        // Left blank; the empty label keeps the slot's height to drop on.
+        auto *nobody = new QLabel(owner);
         nobody->setObjectName(QStringLiteral("dutyUnfilled"));
         content = nobody;
     }
@@ -471,8 +472,9 @@ QWidget *ScheduleBoard::buildServing(const BoardDuty &duty, bool editable, QWidg
     return zone;
 }
 
-// "Backup" and a small chip -- or, when editable and there's none, a
-// dashed line to drop one on.
+// The backup as a small chip under who serves (no caption -- the smaller
+// chip is what sets it apart; hovering says "Backup") -- or, when
+// editable and there's none, a dashed line to drop one on.
 QWidget *ScheduleBoard::buildBackup(const BoardDuty &duty, bool editable, QWidget *parent)
 {
     const bool filled = duty.supportMemberId > 0 && !duty.supportMemberName.isEmpty();
@@ -481,9 +483,7 @@ QWidget *ScheduleBoard::buildBackup(const BoardDuty &duty, bool editable, QWidge
     auto *layout = new QHBoxLayout(line);
     layout->setContentsMargins(4, 0, 0, 0);
     layout->setSpacing(4);
-    auto *caption = new QLabel(tr("Backup"), line);
-    caption->setObjectName(QStringLiteral("dutyCaption"));
-    layout->addWidget(caption);
+    line->setToolTip(tr("Backup"));
     if (filled) {
         auto *chip = new BoardMemberChip(duty.supportMemberName, duty.supportMemberColor, line, 18);
         chip->setObjectName(QStringLiteral("boardChipSmall"));
@@ -497,7 +497,7 @@ QWidget *ScheduleBoard::buildBackup(const BoardDuty &duty, bool editable, QWidge
         }
         layout->addWidget(chip, 1);
     } else {
-        auto *hint = new QLabel(editable ? tr("drop one here") : QStringLiteral("—"), line);
+        auto *hint = new QLabel(editable ? tr("drop a backup here") : QStringLiteral("—"), line);
         hint->setObjectName(QStringLiteral("boardHint"));
         layout->addWidget(hint, 1);
     }

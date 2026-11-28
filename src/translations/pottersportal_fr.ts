@@ -886,6 +886,30 @@ Notez dès maintenant le nouveau mot de passe.</translation>
         <source>Parking</source>
         <translation>Parking</translation>
     </message>
+    <message>
+        <source>Other...</source>
+        <translation>Autre...</translation>
+    </message>
+    <message>
+        <source>Use any emoji that isn't in this list</source>
+        <translation>Utiliser un emoji qui n'est pas dans cette liste</translation>
+    </message>
+    <message>
+        <source>Custom icon</source>
+        <translation>Icône personnalisée</translation>
+    </message>
+    <message>
+        <source>Other icon</source>
+        <translation>Autre icône</translation>
+    </message>
+    <message>
+        <source>Type or paste a single emoji. On Windows, press Win + . to open the emoji panel.</source>
+        <translation>Tapez ou collez un seul emoji. Sous Windows, appuyez sur Win + . pour ouvrir le panneau des emojis.</translation>
+    </message>
+    <message>
+        <source>That doesn't look like an emoji -- use an emoji, not letters or numbers.</source>
+        <translation>Cela ne ressemble pas à un emoji -- utilisez un emoji, pas des lettres ni des chiffres.</translation>
+    </message>
 </context>
 <context>
     <name>FeedbackView</name>
