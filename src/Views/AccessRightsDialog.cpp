@@ -218,7 +218,7 @@ void AccessRightsDialog::buildChoices()
         }
     }
     for (const Team &team : m_teamController->allTeams()) {
-        m_choices.append({subjectKeyFor(AccessSubject::Team, team.id()), QStringLiteral("\U0001F465 ") + team.name()});
+        m_choices.append({subjectKeyFor(AccessSubject::Team, team.id()), team.iconAndName()});
     }
     for (const DutyType &dutyType : m_dutyTypeController->allDutyTypes()) {
         m_choices.append({subjectKeyFor(AccessSubject::Duty, dutyType.id()), dutyType.iconAndName()});

@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QLabel>
+#include <QSizePolicy>
 
 namespace Badge
 {
@@ -38,6 +39,15 @@ namespace Badge
             "padding: 2px 10px; font-weight: 600; font-size: 9pt; }")
             .arg(color.red()).arg(color.green()).arg(color.blue()).arg(tint.alpha())
             .arg(color.name()));
+        return badge;
+    }
+
+    QLabel *team(const QString &icon, const QString &name, QWidget *parent)
+    {
+        auto *badge = new QLabel(icon + QStringLiteral("  ") + name, parent);
+        badge->setObjectName(QStringLiteral("teamBadge"));
+        badge->setAlignment(Qt::AlignCenter);
+        badge->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         return badge;
     }
 }

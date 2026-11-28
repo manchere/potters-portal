@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QVector>
 
+#include "Models/Team.h"
 #include "Models/Duty.h"
 #include "Models/User.h"
 
@@ -38,7 +39,7 @@ public:
 
     MemberSundayDialog(
         const User &member,
-        const QString &teamName,
+        const Team &team, // Team() (id < 0) when they aren't on one
         const QDate &sunday,
         const QVector<Duty> &sundayDuties,
         bool markedAway,

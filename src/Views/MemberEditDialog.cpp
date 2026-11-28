@@ -64,7 +64,7 @@ MemberEditDialog::MemberEditDialog(
     m_teamCombo = new QComboBox(this);
     m_teamCombo->addItem(tr("No team"), -1);
     for (const Team &team : teamController->allTeams()) {
-        m_teamCombo->addItem(team.name(), team.id());
+        m_teamCombo->addItem(team.iconAndName(), team.id());
     }
     m_teamCombo->setCurrentIndex(std::max(0, m_teamCombo->findData(user.teamId())));
 

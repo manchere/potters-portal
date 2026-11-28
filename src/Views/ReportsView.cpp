@@ -328,7 +328,7 @@ void ReportsView::populateFilters()
         choices.append({DutyFilter * kKindStride + dutyType.id(), dutyType.iconAndName()});
     }
     for (const Team &team : m_teamController->allTeams()) {
-        choices.append({TeamFilter * kKindStride + team.id(), QStringLiteral("\U0001F465 ") + team.name()});
+        choices.append({TeamFilter * kKindStride + team.id(), team.iconAndName()});
     }
     // refresh() reloads the report right after, so no signal is needed.
     m_filterField->blockSignals(true);

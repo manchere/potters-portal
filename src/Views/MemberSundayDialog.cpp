@@ -15,6 +15,7 @@
 
 #include "Controllers/DutyTypeController.h"
 #include "Controllers/UserController.h"
+#include "Badge.h"
 #include "MemberBadge.h"
 #include "Models/DutyType.h"
 
@@ -62,7 +63,7 @@ QString stateLabel(MemberSundayDialog::DayState state)
 
 MemberSundayDialog::MemberSundayDialog(
     const User &member,
-    const QString &teamName,
+    const Team &team,
     const QDate &sunday,
     const QVector<Duty> &sundayDuties,
     bool markedAway,
@@ -81,9 +82,6 @@ MemberSundayDialog::MemberSundayDialog(
     auto *detailsLabel = new QLabel(this);
     detailsLabel->setObjectName(QStringLiteral("mutedLabel"));
     QStringList details;
-    if (!teamName.isEmpty()) {
-        details << tr("Team: %1").arg(teamName);
-    }
     if (!member.phone().isEmpty()) {
         details << member.phone();
     }
@@ -94,7 +92,20 @@ MemberSundayDialog::MemberSundayDialog(
 
     auto *whoText = new QVBoxLayout;
     whoText->setSpacing(2);
-    whoText->addWidget(nameLabel);
+    if (team.id() >= 0) {
+        // Their team as a badge beside their name, so it can't be mistaken
+        // for one of the duties listed below.
+        auto *nameRow = new QHBoxLayout;
+        nameRow->setSpacing(10);
+        nameRow->addWidget(nameLabel);
+        auto *teamBadge = Badge::team(team.icon(), team.name(), this);
+        teamBadge->setToolTip(tr("Team"));
+        nameRow->addWidget(teamBadge, 0, Qt::AlignVCenter);
+        nameRow->addStretch(1);
+        whoText->addLayout(nameRow);
+    } else {
+        whoText->addWidget(nameLabel);
+    }
     whoText->addWidget(detailsLabel);
     whoText->addWidget(dateLabel);
     auto *whoRow = new QHBoxLayout;

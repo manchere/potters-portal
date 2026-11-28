@@ -503,6 +503,14 @@ QLabel#dutyPill {
     padding: 4px 12px;
     font-weight: 600;
 }
+QLabel#teamBadge {
+    background: {{accentBg}};
+    color: {{accentText}};
+    border: 1px solid {{accentText}};
+    border-radius: 5px;
+    padding: 3px 10px 3px 7px;
+    font-weight: 700;
+}
 QLabel#dutyCaption {
     color: {{faintText}};
     font-size: 8pt;

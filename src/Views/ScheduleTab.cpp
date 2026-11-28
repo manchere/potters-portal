@@ -1169,7 +1169,7 @@ void ScheduleTab::memberDoubleClicked(QListWidgetItem *item)
     // Their part in a Sunday (the selected one to begin with), with the way
     // into editing it (for an Admin on an upcoming Sunday) or into their
     // full history.
-    const QString teamName = user.teamId() > 0 ? m_teamController->teamById(user.teamId()).name() : QString();
+    const Team team = user.teamId() > 0 ? m_teamController->teamById(user.teamId()) : Team();
     const QHash<QDate, MemberSundayDialog::DayState> memberSundays = memberSundayStates(user.id());
     QDate date = m_selectedDate;
     // The summary, the full history ("All Duties..." / "Back") and the
@@ -1182,7 +1182,7 @@ void ScheduleTab::memberDoubleClicked(QListWidgetItem *item)
         });
         const bool markedAway = AvailabilityController().isMarked(user.id(), date);
         const bool canEdit = m_isAdmin && DutyController::isEditableDate(date) && hasDuty;
-        MemberSundayDialog dialog(user, teamName, date, duties, markedAway, memberSundays, canEdit,
+        MemberSundayDialog dialog(user, team, date, duties, markedAway, memberSundays, canEdit,
                                   m_userController, m_dutyTypeController, this);
         dialog.exec();
         if (dialog.sundayRequested().isValid()) {

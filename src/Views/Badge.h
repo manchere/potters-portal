@@ -21,4 +21,10 @@ namespace Badge
 
     // Light tint of `color` as background, full `color` as text.
     QLabel *make(const QString &text, const QColor &color, QWidget *parent);
+
+    // A team (Ushers, Sound desk, ...) as a bordered, square-cornered
+    // badge with its emoji icon -- deliberately unlike the rounded duty
+    // pills so a Member's team never reads as one of their duties.
+    // Styled by QLabel#teamBadge in Style.cpp.
+    QLabel *team(const QString &icon, const QString &name, QWidget *parent);
 }

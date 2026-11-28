@@ -12,6 +12,7 @@
 #include <QVBoxLayout>
 
 #include "ActionBar.h"
+#include "Badge.h"
 #include "MemberBadge.h"
 #include "CategoryEditDialog.h"
 #include "ElidedLabel.h"
@@ -278,9 +279,9 @@ void AdminOverviewView::rebuildList()
     const QString search = m_searchEdit->text().trimmed();
 
     if (m_kind == Kind::Members) {
-        QHash<int, QString> teamNames;
+        QHash<int, Team> teamsById;
         for (const Team &team : std::as_const(m_teams)) {
-            teamNames.insert(team.id(), team.name());
+            teamsById.insert(team.id(), team);
         }
         for (const User &user : m_users) {
             if (!search.isEmpty() && !user.name().contains(search, Qt::CaseInsensitive)) {
@@ -307,11 +308,11 @@ void AdminOverviewView::rebuildList()
             textLayout->addWidget(nameLabel);
             textLayout->addWidget(phoneLabel);
             rowLayout->addWidget(textContainer, 1);
-            if (teamNames.contains(user.teamId())) {
-                auto *teamLabel = new QLabel(teamNames.value(user.teamId()), row);
-                teamLabel->setObjectName(QStringLiteral("dutyPill"));
+            if (teamsById.contains(user.teamId())) {
+                const Team team = teamsById.value(user.teamId());
+                auto *teamLabel = Badge::team(team.icon(), team.name(), row);
                 teamLabel->setToolTip(tr("Team"));
-                rowLayout->addWidget(teamLabel);
+                rowLayout->addWidget(teamLabel, 0, Qt::AlignVCenter);
             }
             if (user.isAdmin()) {
                 auto *adminLabel = new QLabel(tr("Admin"), row);
@@ -331,14 +332,33 @@ void AdminOverviewView::rebuildList()
                 continue;
             }
             const int count = memberCounts.value(team.id());
-            auto *item = new QListWidgetItem(
-                QStringLiteral("%1   (%2 %3)").arg(team.name()).arg(count)
-                    .arg(count == 1 ? tr("member") : tr("members")),
-                m_list);
+            auto *item = new QListWidgetItem(m_list);
             item->setData(Qt::UserRole, team.id());
             if (!team.description().isEmpty()) {
                 item->setToolTip(team.description());
             }
+
+            // The team as its badge (as on each Member's row), then how
+            // many Members are on it and its description.
+            auto *row = new QWidget(m_list);
+            auto *rowLayout = new QHBoxLayout(row);
+            rowLayout->setContentsMargins(8, 4, 8, 4);
+            rowLayout->setSpacing(12);
+            rowLayout->addWidget(Badge::team(team.icon(), team.name(), row), 0, Qt::AlignVCenter);
+            auto *countLabel = new QLabel(
+                QStringLiteral("%1 %2").arg(count).arg(count == 1 ? tr("member") : tr("members")), row);
+            countLabel->setObjectName(QStringLiteral("mutedLabel"));
+            rowLayout->addWidget(countLabel, 0, Qt::AlignVCenter);
+            if (!team.description().isEmpty()) {
+                auto *description = new ElidedLabel(QStringLiteral("·  ") + team.description(), row);
+                description->setObjectName(QStringLiteral("mutedLabel"));
+                rowLayout->addWidget(description, 1, Qt::AlignVCenter);
+            } else {
+                rowLayout->addStretch(1);
+            }
+            row->ensurePolished();
+            item->setSizeHint(QSize(0, std::max(40, row->sizeHint().height())));
+            m_list->setItemWidget(item, row);
         }
     } else if (m_kind == Kind::Tags) {
         for (const Tag &tag : m_tags) {

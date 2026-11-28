@@ -4,10 +4,11 @@
 
 #include "Models/DutyType.h"
 
+class EmojiPicker;
 class QLabel;
 class QLineEdit;
 
-// Add/edit a duty *type* (name + a single emoji icon) --
+// Add/edit a duty *type* (name + an emoji icon picked from EmojiPicker) --
 // these are the duty types (Singing, Translating, ...) a Member can be
 // scheduled against on the Schedule tab; this dialog only manages the type
 // itself, never a scheduled duty for a particular Member/date (that
@@ -31,5 +32,5 @@ private:
     int m_id = -1;
     QLineEdit *m_nameEdit = nullptr;
     QLabel *m_nameError = nullptr;
-    QLineEdit *m_iconEdit = nullptr;
+    EmojiPicker *m_iconPicker = nullptr;
 };

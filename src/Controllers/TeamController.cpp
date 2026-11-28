@@ -28,13 +28,14 @@ QVector<Team> TeamController::allTeams() const
     QVector<Team> teams;
     Database::ensureConnected();
     QSqlQuery query;
-    query.prepare(QStringLiteral("SELECT id, name, description FROM teams ORDER BY name"));
+    query.prepare(QStringLiteral("SELECT id, name, description, icon FROM teams ORDER BY name"));
     if (!query.exec()) {
         m_lastError = query.lastError().text();
         return teams;
     }
     while (query.next()) {
-        teams.append(Team(query.value(0).toInt(), query.value(1).toString(), query.value(2).toString()));
+        teams.append(Team(query.value(0).toInt(), query.value(1).toString(), query.value(2).toString(),
+                            query.value(3).toString()));
     }
     return teams;
 }
@@ -43,13 +44,14 @@ Team TeamController::teamById(int id) const
 {
     Database::ensureConnected();
     QSqlQuery query;
-    query.prepare(QStringLiteral("SELECT id, name, description FROM teams WHERE id = :id"));
+    query.prepare(QStringLiteral("SELECT id, name, description, icon FROM teams WHERE id = :id"));
     query.bindValue(QStringLiteral(":id"), id);
     if (!query.exec() || !query.next()) {
         m_lastError = query.lastError().text();
         return Team();
     }
-    return Team(query.value(0).toInt(), query.value(1).toString(), query.value(2).toString());
+    return Team(query.value(0).toInt(), query.value(1).toString(), query.value(2).toString(),
+                            query.value(3).toString());
 }
 
 bool TeamController::addTeam(Team &team)
@@ -57,9 +59,10 @@ bool TeamController::addTeam(Team &team)
     Database::ensureConnected();
     QSqlQuery query;
     query.prepare(QStringLiteral(
-        "INSERT INTO teams (name, description) VALUES (:name, :description) RETURNING id"));
+        "INSERT INTO teams (name, description, icon) VALUES (:name, :description, :icon) RETURNING id"));
     query.bindValue(QStringLiteral(":name"), team.name());
     query.bindValue(QStringLiteral(":description"), team.description());
+    query.bindValue(QStringLiteral(":icon"), team.icon());
     if (!query.exec() || !query.next()) {
         m_lastError = saveError(query, team.name());
         return false;
@@ -74,9 +77,11 @@ bool TeamController::updateTeam(const Team &team)
     Database::ensureConnected();
     QSqlQuery query;
     query.prepare(QStringLiteral(
-        "UPDATE teams SET name = :name, description = :description, updated_at = now() WHERE id = :id"));
+        "UPDATE teams SET name = :name, description = :description, icon = :icon, updated_at = now() "
+        "WHERE id = :id"));
     query.bindValue(QStringLiteral(":name"), team.name());
     query.bindValue(QStringLiteral(":description"), team.description());
+    query.bindValue(QStringLiteral(":icon"), team.icon());
     query.bindValue(QStringLiteral(":id"), team.id());
     if (!query.exec()) {
         m_lastError = saveError(query, team.name());

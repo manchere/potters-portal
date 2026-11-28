@@ -6,6 +6,8 @@
 #include <QLineEdit>
 #include <QVBoxLayout>
 
+#include "EmojiPicker.h"
+
 DutyTypeEditDialog::DutyTypeEditDialog(const DutyType &dutyType, QWidget *parent)
     : FramelessDialog(parent)
     , m_id(dutyType.id())
@@ -21,13 +23,15 @@ DutyTypeEditDialog::DutyTypeEditDialog(const DutyType &dutyType, QWidget *parent
     m_nameError = new QLabel(this);
     m_nameError->setObjectName(QStringLiteral("fieldError"));
 
-    m_iconEdit = new QLineEdit(dutyType.icon(), this);
-    m_iconEdit->setPlaceholderText(tr("A single emoji, e.g. 🛎️"));
+    m_iconPicker = new EmojiPicker(EmojiPicker::Kind::DutyType, dutyType.icon(), this);
+    m_iconPicker->setToolTip(tr("Suggested from the name -- pick another if it doesn't fit"));
+    connect(m_nameEdit, &QLineEdit::textChanged, m_iconPicker, &EmojiPicker::suggestFor);
+    m_iconPicker->suggestFor(dutyType.name());
 
     auto *form = new QFormLayout;
     form->addRow(tr("Name"), m_nameEdit);
     form->addRow(QString(), m_nameError);
-    form->addRow(tr("Icon"), m_iconEdit);
+    form->addRow(tr("Icon"), m_iconPicker);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &DutyTypeEditDialog::saveClicked);
@@ -50,6 +54,5 @@ void DutyTypeEditDialog::saveClicked()
 
 DutyType DutyTypeEditDialog::dutyType() const
 {
-    const QString icon = m_iconEdit->text().trimmed();
-    return DutyType(m_id, m_nameEdit->text().trimmed(), icon.isEmpty() ? QStringLiteral("\U0001F4CB") : icon);
+    return DutyType(m_id, m_nameEdit->text().trimmed(), m_iconPicker->icon());
 }

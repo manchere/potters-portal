@@ -696,8 +696,195 @@ Notez dès maintenant le nouveau mot de passe.</translation>
         <translation>Le nom est obligatoire.</translation>
     </message>
     <message>
-        <source>A single emoji, e.g. 🛎️</source>
-        <translation>Un seul emoji, par ex. 🛎️</translation>
+        <source>Suggested from the name -- pick another if it doesn't fit</source>
+        <translation>Proposée d'après le nom -- choisissez-en une autre si elle ne convient pas</translation>
+    </message>
+</context>
+<context>
+    <name>EmojiPicker</name>
+    <message>
+        <source>Current icon</source>
+        <translation>Icône actuelle</translation>
+    </message>
+    <message>
+        <source>Team (general)</source>
+        <translation>Équipe (générale)</translation>
+    </message>
+    <message>
+        <source>Ushers</source>
+        <translation>Huissiers</translation>
+    </message>
+    <message>
+        <source>Sound desk</source>
+        <translation>Régie son</translation>
+    </message>
+    <message>
+        <source>Media / Video</source>
+        <translation>Médias / Vidéo</translation>
+    </message>
+    <message>
+        <source>Projection / Slides</source>
+        <translation>Projection / Diapositives</translation>
+    </message>
+    <message>
+        <source>Lighting</source>
+        <translation>Éclairage</translation>
+    </message>
+    <message>
+        <source>Photography</source>
+        <translation>Photographie</translation>
+    </message>
+    <message>
+        <source>Choir / Worship</source>
+        <translation>Chorale / Louange</translation>
+    </message>
+    <message>
+        <source>Band / Musicians</source>
+        <translation>Groupe / Musiciens</translation>
+    </message>
+    <message>
+        <source>Prayer</source>
+        <translation>Prière</translation>
+    </message>
+    <message>
+        <source>Teaching / Bible study</source>
+        <translation>Enseignement / Étude biblique</translation>
+    </message>
+    <message>
+        <source>Children</source>
+        <translation>Enfants</translation>
+    </message>
+    <message>
+        <source>Youth</source>
+        <translation>Jeunesse</translation>
+    </message>
+    <message>
+        <source>Welcome / Greeters</source>
+        <translation>Accueil</translation>
+    </message>
+    <message>
+        <source>Hospitality / Refreshments</source>
+        <translation>Hospitalité / Rafraîchissements</translation>
+    </message>
+    <message>
+        <source>Kitchen / Catering</source>
+        <translation>Cuisine / Traiteur</translation>
+    </message>
+    <message>
+        <source>Translation</source>
+        <translation>Traduction</translation>
+    </message>
+    <message>
+        <source>Security</source>
+        <translation>Sécurité</translation>
+    </message>
+    <message>
+        <source>Parking / Transport</source>
+        <translation>Parking / Transport</translation>
+    </message>
+    <message>
+        <source>First aid</source>
+        <translation>Premiers secours</translation>
+    </message>
+    <message>
+        <source>Cleaning</source>
+        <translation>Nettoyage</translation>
+    </message>
+    <message>
+        <source>Decoration</source>
+        <translation>Décoration</translation>
+    </message>
+    <message>
+        <source>Finance / Offering</source>
+        <translation>Finances / Offrande</translation>
+    </message>
+    <message>
+        <source>Communication</source>
+        <translation>Communication</translation>
+    </message>
+    <message>
+        <source>Technical / Maintenance</source>
+        <translation>Technique / Maintenance</translation>
+    </message>
+    <message>
+        <source>Duty (general)</source>
+        <translation>Tâche (générale)</translation>
+    </message>
+    <message>
+        <source>Singing</source>
+        <translation>Chant</translation>
+    </message>
+    <message>
+        <source>Translating</source>
+        <translation>Traduction</translation>
+    </message>
+    <message>
+        <source>Preaching</source>
+        <translation>Prédication</translation>
+    </message>
+    <message>
+        <source>Scripture reading</source>
+        <translation>Lecture biblique</translation>
+    </message>
+    <message>
+        <source>Offering</source>
+        <translation>Offrande</translation>
+    </message>
+    <message>
+        <source>Announcement</source>
+        <translation>Annonces</translation>
+    </message>
+    <message>
+        <source>MC / Host</source>
+        <translation>Maître de cérémonie</translation>
+    </message>
+    <message>
+        <source>Ushering</source>
+        <translation>Service d'ordre</translation>
+    </message>
+    <message>
+        <source>Welcome</source>
+        <translation>Accueil</translation>
+    </message>
+    <message>
+        <source>Camera / Live stream</source>
+        <translation>Caméra / Direct</translation>
+    </message>
+    <message>
+        <source>Slides / Projection</source>
+        <translation>Diapositives / Projection</translation>
+    </message>
+    <message>
+        <source>Photos</source>
+        <translation>Photos</translation>
+    </message>
+    <message>
+        <source>Keyboard / Piano</source>
+        <translation>Clavier / Piano</translation>
+    </message>
+    <message>
+        <source>Guitar / Bass</source>
+        <translation>Guitare / Basse</translation>
+    </message>
+    <message>
+        <source>Drums</source>
+        <translation>Batterie</translation>
+    </message>
+    <message>
+        <source>Communion</source>
+        <translation>Sainte cène</translation>
+    </message>
+    <message>
+        <source>Children's church</source>
+        <translation>Église des enfants</translation>
+    </message>
+    <message>
+        <source>Refreshments</source>
+        <translation>Rafraîchissements</translation>
+    </message>
+    <message>
+        <source>Parking</source>
+        <translation>Parking</translation>
     </message>
 </context>
 <context>
@@ -1342,10 +1529,6 @@ Notez dès maintenant le nouveau mot de passe.</translation>
 <context>
     <name>MemberSundayDialog</name>
     <message>
-        <source>Team: %1</source>
-        <translation>Équipe : %1</translation>
-    </message>
-    <message>
         <source>Marked themselves away this Sunday.</source>
         <translation>S'est indiqué absent ce dimanche.</translation>
     </message>
@@ -1400,6 +1583,10 @@ Notez dès maintenant le nouveau mot de passe.</translation>
     <message>
         <source>Free</source>
         <translation>Libre</translation>
+    </message>
+    <message>
+        <source>Team</source>
+        <translation>Équipe</translation>
     </message>
 </context>
 <context>
@@ -2108,8 +2295,8 @@ Attention : ces membres se sont indiqués indisponibles ce jour-là :
         <translation>Modifier l'équipe</translation>
     </message>
     <message>
-        <source>e.g. Choir</source>
-        <translation>par ex. Chorale</translation>
+        <source>e.g. Ushers, Sound desk</source>
+        <translation>par ex. Huissiers, Régie son</translation>
     </message>
     <message>
         <source>Optional notes about what this team does</source>
@@ -2126,6 +2313,14 @@ Attention : ces membres se sont indiqués indisponibles ce jour-là :
     <message>
         <source>Name is required.</source>
         <translation>Le nom est obligatoire.</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>Icône</translation>
+    </message>
+    <message>
+        <source>Suggested from the name -- pick another if it doesn't fit</source>
+        <translation>Proposée d'après le nom -- choisissez-en une autre si elle ne convient pas</translation>
     </message>
 </context>
 <context>

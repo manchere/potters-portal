@@ -90,6 +90,7 @@ add_executable (PottersPortal
   "Views/AddToScheduleDialog.h" "Views/AddToScheduleDialog.cpp"
   "Views/MemberEditDialog.h" "Views/MemberEditDialog.cpp"
   "Views/DutyTypeEditDialog.h" "Views/DutyTypeEditDialog.cpp"
+  "Views/EmojiPicker.h" "Views/EmojiPicker.cpp"
   "Views/TeamEditDialog.h" "Views/TeamEditDialog.cpp"
   "Views/FeedbackView.h" "Views/FeedbackView.cpp"
   "Views/AccessRightsDialog.h" "Views/AccessRightsDialog.cpp"
