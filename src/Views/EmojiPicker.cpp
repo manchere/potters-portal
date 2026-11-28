@@ -1,11 +1,41 @@
 #include "EmojiPicker.h"
 
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QVBoxLayout>
+
+#include "FramelessDialog.h"
+
 namespace
 {
     QStringList words(const char *list)
     {
         return QString::fromUtf8(list).split(QLatin1Char('|'), Qt::SkipEmptyParts);
     }
+
+    // Emoji contain no letters or digits; a long sequence (e.g. a family
+    // emoji with skin tones) is still well under 32 UTF-16 units.
+    bool looksLikeEmoji(const QString &text)
+    {
+        if (text.isEmpty() || text.size() > 32) {
+            return false;
+        }
+        for (const QChar c : text) {
+            if (c.isLetterOrNumber() || c.isSpace()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // FramelessDialog keeps contentLayout() for subclasses.
+    class CustomIconDialog : public FramelessDialog
+    {
+    public:
+        using FramelessDialog::FramelessDialog;
+        using FramelessDialog::contentLayout;
+    };
 }
 
 EmojiPicker::EmojiPicker(Kind kind, const QString &icon, QWidget *parent)
@@ -24,12 +54,78 @@ EmojiPicker::EmojiPicker(Kind kind, const QString &icon, QWidget *parent)
         // keep it as the first choice so saving doesn't silently change it.
         insertItem(0, initial + QStringLiteral("   ") + tr("Current icon"), initial);
     }
+    addItem(QStringLiteral("✏️   ") + tr("Other..."));
+    setItemData(count() - 1, true, OtherRole);
+    setItemData(count() - 1, tr("Use any emoji that isn't in this list"), Qt::ToolTipRole);
+
     selectIcon(initial);
+    m_lastIconIndex = currentIndex();
     m_autoSuggest = initial == defaultIcon(kind);
 
     // activated() fires only for the user's own choice, not for
     // setCurrentIndex() from suggestFor().
-    connect(this, &QComboBox::activated, this, [this]() { m_autoSuggest = false; });
+    connect(this, &QComboBox::activated, this, &EmojiPicker::activatedAt);
+    connect(this, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (index >= 0 && !itemData(index, OtherRole).toBool()) {
+            m_lastIconIndex = index;
+        }
+    });
+}
+
+void EmojiPicker::activatedAt(int index)
+{
+    if (!itemData(index, OtherRole).toBool()) {
+        m_autoSuggest = false;
+        return;
+    }
+    const QString custom = askForCustomIcon();
+    if (custom.isEmpty()) {
+        setCurrentIndex(m_lastIconIndex);
+        return;
+    }
+    m_autoSuggest = false;
+    if (findData(custom) < 0) {
+        insertItem(0, custom + QStringLiteral("   ") + tr("Custom icon"), custom);
+    }
+    selectIcon(custom);
+}
+
+QString EmojiPicker::askForCustomIcon()
+{
+    CustomIconDialog dialog(this);
+    dialog.setWindowTitle(tr("Other icon"));
+    auto *heading = new QLabel(tr("Other icon"), &dialog);
+    heading->setObjectName(QStringLiteral("pageTitle"));
+    auto *hint = new QLabel(tr("Type or paste a single emoji. On Windows, press Win + . to open the emoji panel."),
+                            &dialog);
+    hint->setObjectName(QStringLiteral("mutedLabel"));
+    hint->setWordWrap(true);
+    auto *edit = new QLineEdit(&dialog);
+    edit->setPlaceholderText(QStringLiteral("🙂"));
+    edit->setMaxLength(32);
+    auto *error = new QLabel(&dialog);
+    error->setObjectName(QStringLiteral("fieldError"));
+    connect(edit, &QLineEdit::textChanged, error, &QLabel::clear);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&dialog, edit, error]() {
+        if (!looksLikeEmoji(edit->text().trimmed())) {
+            error->setText(tr("That doesn't look like an emoji -- use an emoji, not letters or numbers."));
+            return;
+        }
+        dialog.accept();
+    });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    auto *layout = dialog.contentLayout();
+    layout->addWidget(heading);
+    layout->addWidget(hint);
+    layout->addWidget(edit);
+    layout->addWidget(error);
+    layout->addWidget(buttons);
+    edit->setFocus();
+
+    return dialog.exec() == QDialog::Accepted ? edit->text().trimmed() : QString();
 }
 
 QString EmojiPicker::icon() const
