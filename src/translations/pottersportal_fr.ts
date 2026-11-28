@@ -1385,6 +1385,22 @@ Notez dès maintenant le nouveau mot de passe.</translation>
         <source>Edit on Schedule</source>
         <translation>Modifier au planning</translation>
     </message>
+    <message>
+        <source>Away</source>
+        <translation>Absent</translation>
+    </message>
+    <message>
+        <source>Pending</source>
+        <translation>En attente</translation>
+    </message>
+    <message>
+        <source>On duty</source>
+        <translation>De service</translation>
+    </message>
+    <message>
+        <source>Free</source>
+        <translation>Libre</translation>
+    </message>
 </context>
 <context>
     <name>NonAvailabilityRequestController</name>

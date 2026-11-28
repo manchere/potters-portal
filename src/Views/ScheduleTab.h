@@ -7,6 +7,7 @@
 #include <QVector>
 #include <QWidget>
 
+#include "MemberSundayDialog.h"
 #include "Models/NonAvailabilityRequest.h"
 
 class QGroupBox;
@@ -181,6 +182,10 @@ private:
     // Sunday (past ones are read-only), and selected duty.
     void updateActionState();
     bool selectedSundayEditable() const;
+    // Every Sunday userId is on duty (serving or backing up), has a
+    // time-off request pending, or is away (marked away, or time off
+    // approved) -- for the strip in the member's Sunday dialog.
+    QHash<QDate, MemberSundayDialog::DayState> memberSundayStates(int userId) const;
     // Opens "Edit Member on Schedule" for memberId's duties on the selected
     // Sunday and applies the changes.
     void editMemberOnSchedule(int memberId);

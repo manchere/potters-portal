@@ -34,6 +34,7 @@
 #include "ElidedLabel.h"
 #include "MemberSundayDialog.h"
 #include "Controllers/TeamController.h"
+#include "Controllers/AvailabilityController.h"
 #include "MemberBadge.h"
 #include "Controllers/DutyController.h"
 #include "Controllers/DutyTypeController.h"
@@ -1154,9 +1155,8 @@ void ScheduleTab::memberDoubleClicked(QListWidgetItem *item)
     if (duty.id() < 0) {
         return;
     }
-    const bool canEdit = m_isAdmin && selectedSundayEditable();
     if (duty.memberId() <= 0) {
-        if (canEdit) {
+        if (m_isAdmin && selectedSundayEditable()) {
             editClicked(); // an unfilled duty: pick someone for it
         }
         return;
@@ -1166,17 +1166,35 @@ void ScheduleTab::memberDoubleClicked(QListWidgetItem *item)
         return;
     }
 
-    // Their part in the selected Sunday, with the way into editing it (for
-    // an Admin on an upcoming Sunday) or into their full history.
+    // Their part in a Sunday (the selected one to begin with), with the way
+    // into editing it (for an Admin on an upcoming Sunday) or into their
+    // full history.
     const QString teamName = user.teamId() > 0 ? m_teamController->teamById(user.teamId()).name() : QString();
-    const bool markedAway = m_dutyController->membersMarkedUnavailable(m_selectedDate).contains(user.name());
-    // The summary and the full history lead to each other ("All Duties..."
-    // / "Back") until one of them is closed or Edit is chosen.
+    const QHash<QDate, MemberSundayDialog::DayState> memberSundays = memberSundayStates(user.id());
+    QDate date = m_selectedDate;
+    // The summary, the full history ("All Duties..." / "Back") and the
+    // summary for another Sunday picked on its strip lead to each other
+    // until one of them is closed or Edit is chosen.
     for (;;) {
-        MemberSundayDialog dialog(user, teamName, m_selectedDate, m_dutyController->dutiesForDate(m_selectedDate),
-                                  markedAway, canEdit, m_userController, m_dutyTypeController, this);
+        const QVector<Duty> duties = m_dutyController->dutiesForDate(date);
+        const bool hasDuty = std::any_of(duties.cbegin(), duties.cend(), [&user](const Duty &d) {
+            return d.memberId() == user.id();
+        });
+        const bool markedAway = AvailabilityController().isMarked(user.id(), date);
+        const bool canEdit = m_isAdmin && DutyController::isEditableDate(date) && hasDuty;
+        MemberSundayDialog dialog(user, teamName, date, duties, markedAway, memberSundays, canEdit,
+                                  m_userController, m_dutyTypeController, this);
         dialog.exec();
+        if (dialog.sundayRequested().isValid()) {
+            date = dialog.sundayRequested();
+            continue;
+        }
         if (dialog.editRequested()) {
+            // Editing works on the selected Sunday; an editable one is
+            // always in the list.
+            if (date != m_selectedDate) {
+                selectSunday(date);
+            }
             editMemberOnSchedule(user.id());
             return;
         }
@@ -1190,6 +1208,41 @@ void ScheduleTab::memberDoubleClicked(QListWidgetItem *item)
             return;
         }
     }
+}
+
+QHash<QDate, MemberSundayDialog::DayState> ScheduleTab::memberSundayStates(int userId) const
+{
+    using State = MemberSundayDialog::DayState;
+    // Same order as the mobile Time off strip: away beats a pending
+    // request, which beats a duty.
+    QHash<QDate, State> states;
+    const auto raise = [&states](const QDate &date, State state) {
+        if (date.isValid() && static_cast<int>(state) > static_cast<int>(states.value(date, State::Free))) {
+            states[date] = state;
+        }
+    };
+
+    // Serving or backing up, as the app's "my duties" counts them.
+    QHash<int, QDate> dutyDates;
+    for (const Duty &duty : m_dutyController->allDutiesForMember(userId)) {
+        dutyDates.insert(duty.id(), duty.serviceDate());
+        raise(duty.serviceDate(), State::OnDuty);
+    }
+    for (const NonAvailabilityRequest &request : m_requestController->listForUser(userId)) {
+        if (request.status() == RequestStatus::Denied) {
+            continue;
+        }
+        // An approved request has taken them off the duty, so it may no
+        // longer be among theirs.
+        const QDate date = dutyDates.contains(request.dutyId())
+            ? dutyDates.value(request.dutyId())
+            : m_dutyController->dutyById(request.dutyId()).serviceDate();
+        raise(date, request.status() == RequestStatus::Approved ? State::Away : State::Pending);
+    }
+    for (const AvailabilityMark &mark : AvailabilityController().listForUser(userId)) {
+        raise(mark.date(), State::Away);
+    }
+    return states;
 }
 
 void ScheduleTab::editMemberOnSchedule(int memberId)
