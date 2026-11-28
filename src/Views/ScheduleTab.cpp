@@ -1259,11 +1259,10 @@ void ScheduleTab::editMemberOnSchedule(int memberId)
         return;
     }
 
-    // Keep duties still wanted (updating backup/notes, unless they differ
-    // per duty and were left alone), remove the ones taken off, add the
-    // new ones.
+    // Keep duties still wanted (with their own backups; updating notes
+    // unless they differ per duty and were left alone), remove the ones
+    // taken off, add the new ones.
     const QVector<Duty> wanted = dialog.duties();
-    const bool keepBackups = dialog.keepsEachBackup();
     const bool keepNotes = dialog.keepsEachNotes();
     bool ok = true;
     for (const Duty &existing : std::as_const(current)) {
@@ -1278,13 +1277,10 @@ void ScheduleTab::editMemberOnSchedule(int memberId)
             continue;
         }
         Duty updated = existing;
-        if (!keepBackups) {
-            updated.setSupportMemberId(match->supportMemberId());
-        }
         if (!keepNotes) {
             updated.setNotes(match->notes());
         }
-        if (updated.supportMemberId() != existing.supportMemberId() || updated.notes() != existing.notes()) {
+        if (updated.notes() != existing.notes()) {
             ok = m_dutyController->updateDuty(updated);
         }
         if (!ok) {

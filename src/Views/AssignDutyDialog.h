@@ -17,8 +17,9 @@ class DutyTypeController;
 // selected on the Schedule tab -- reached via the "Assign Duty" button there
 // rather than a separate tab (SCHEDULING_FUNCTIONAL_REQUIREMENTS.md FR-6,
 // FR-7). Mirrors CategoryEditDialog: pass an existing Duty to edit,
-// or a default-constructed Duty() (id() < 0) for "new". The Duty, Member
-// and Support member fields are text fields that suggest as you type; the
+// or a default-constructed Duty() (id() < 0) for "new". There's no backup
+// field: an edited duty keeps the backup it has (set on the month board).
+// The Duty and Member fields are text fields that suggest as you type; the
 // Duty suggestions come from DutyTypeController (admin-manageable duty
 // types), not a fixed list.
 class AssignDutyDialog : public FramelessDialog
@@ -43,7 +44,7 @@ private:
     QDate m_serviceDate;
     SuggestLineEdit *m_dutyTypeEdit = nullptr;
     SuggestLineEdit *m_memberEdit = nullptr;
-    SuggestLineEdit *m_supportMemberEdit = nullptr;
+    int m_supportMemberId = -1; // kept as it was; not editable here
     QLabel *m_errorLabel = nullptr;
     QPlainTextEdit *m_notesEdit = nullptr;
 };

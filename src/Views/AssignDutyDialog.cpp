@@ -20,6 +20,7 @@ AssignDutyDialog::AssignDutyDialog(
     : FramelessDialog(parent)
     , m_id(duty.id())
     , m_serviceDate(serviceDate)
+    , m_supportMemberId(duty.supportMemberId())
 {
     const QString title = duty.id() < 0 ? tr("Assign Duty") : tr("Edit Duty");
     setWindowTitle(title);
@@ -45,13 +46,9 @@ AssignDutyDialog::AssignDutyDialog(
         memberItems.append({user.id(), user.name()});
     }
     m_memberEdit = new SuggestLineEdit(this);
-    m_supportMemberEdit = new SuggestLineEdit(this);
-    for (SuggestLineEdit *edit : {m_memberEdit, m_supportMemberEdit}) {
-        edit->setItems(memberItems);
-        edit->setPlaceholderText(tr("Type a name, or leave empty for nobody"));
-    }
+    m_memberEdit->setItems(memberItems);
+    m_memberEdit->setPlaceholderText(tr("Type a name, or leave empty for nobody"));
     m_memberEdit->setCurrentId(duty.memberId());
-    m_supportMemberEdit->setCurrentId(duty.supportMemberId());
 
     m_notesEdit = new QPlainTextEdit(duty.notes(), this);
     m_notesEdit->setFixedHeight(60);
@@ -60,13 +57,12 @@ AssignDutyDialog::AssignDutyDialog(
     auto *form = new QFormLayout;
     form->addRow(tr("Duty"), m_dutyTypeEdit);
     form->addRow(tr("Member"), m_memberEdit);
-    form->addRow(tr("Support member"), m_supportMemberEdit);
     form->addRow(tr("Notes"), m_notesEdit);
 
     m_errorLabel = new QLabel(this);
     m_errorLabel->setObjectName(QStringLiteral("fieldError"));
     m_errorLabel->setWordWrap(true);
-    for (SuggestLineEdit *edit : {m_dutyTypeEdit, m_memberEdit, m_supportMemberEdit}) {
+    for (SuggestLineEdit *edit : {m_dutyTypeEdit, m_memberEdit}) {
         connect(edit, &QLineEdit::textChanged, m_errorLabel, &QLabel::clear);
     }
 
@@ -91,13 +87,11 @@ void AssignDutyDialog::saveClicked()
         m_dutyTypeEdit->setFocus();
         return;
     }
-    for (SuggestLineEdit *edit : {m_memberEdit, m_supportMemberEdit}) {
-        if (edit->hasUnknownText()) {
-            m_errorLabel->setText(tr("No member is called \"%1\" -- pick one from the suggestions, "
-                                                 "or leave it empty.").arg(edit->text().trimmed()));
-            edit->setFocus();
-            return;
-        }
+    if (m_memberEdit->hasUnknownText()) {
+        m_errorLabel->setText(tr("No member is called \"%1\" -- pick one from the suggestions, "
+                                             "or leave it empty.").arg(m_memberEdit->text().trimmed()));
+        m_memberEdit->setFocus();
+        return;
     }
     accept();
 }
@@ -109,6 +103,8 @@ Duty AssignDutyDialog::duty() const
         m_dutyTypeEdit->currentId(),
         m_serviceDate,
         m_memberEdit->currentId(),
-        m_supportMemberEdit->currentId(),
+        // Making the backup the one serving leaves the duty without a
+        // backup, since the two must differ.
+        m_supportMemberId == m_memberEdit->currentId() ? -1 : m_supportMemberId,
         m_notesEdit->toPlainText().trimmed());
 }
