@@ -253,7 +253,9 @@ namespace AiSchedule
             ? QStringLiteral("Fill the rota.")
             : QStringLiteral("Fill the rota. Admin's notes: %1").arg(instructions.trimmed());
 
-        const QString model = qEnvironmentVariable("GROQ_SCHEDULE_MODEL", QStringLiteral("llama-3.3-70b-versatile"));
+        // Groq retired llama-3.3-70b-versatile; GROQ_SCHEDULE_MODEL can
+        // pick another of its models without a rebuild.
+        const QString model = qEnvironmentVariable("GROQ_SCHEDULE_MODEL", QStringLiteral("openai/gpt-oss-120b"));
         const QJsonObject payload{
             {QStringLiteral("model"), model},
             {QStringLiteral("messages"), QJsonArray{
@@ -261,7 +263,8 @@ namespace AiSchedule
                 QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), userPrompt}}
             }},
             {QStringLiteral("temperature"), 0.3},
-            {QStringLiteral("max_tokens"), 4096},
+            // Room for the model's reasoning as well as a dozen Sundays' answer.
+            {QStringLiteral("max_tokens"), 16384},
             {QStringLiteral("response_format"), QJsonObject{{QStringLiteral("type"), QStringLiteral("json_object")}}}
         };
 

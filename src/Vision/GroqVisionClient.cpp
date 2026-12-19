@@ -48,7 +48,7 @@ namespace GroqVision
         // Not every account has the same models enabled; verified via
         // GET https://api.groq.com/openai/v1/models that this is the only one
         // on this account whose input_modalities include "image".
-        const QString model = qEnvironmentVariable("GROQ_VISION_MODEL", QStringLiteral("qwen/qwen3.6-27b"));
+        const QString model = qEnvironmentVariable("GROQ_VISION_MODEL", QStringLiteral("qwen/qwen3.8-27b"));
 
         const QJsonArray content{
             QJsonObject{
@@ -72,7 +72,7 @@ namespace GroqVision
                 {QStringLiteral("content"), content}
             }}},
             {QStringLiteral("temperature"), 0.2},
-            // qwen3.6 is a reasoning model that spends tokens on a <think>...</think>
+            // qwen3.8 is a reasoning model that spends tokens on a <think>...</think>
             // block before the actual answer, so this needs real headroom, not
             // just enough for the final JSON.
             {QStringLiteral("max_tokens"), 1024},

@@ -71,7 +71,7 @@ namespace GroqQuery
             *errorMessage = QStringLiteral("No Groq API key: set GROQ_API_KEY or enter one when connecting to the database.");
             return {};
         }
-        const QString model = qEnvironmentVariable("GROQ_QUERY_MODEL", QStringLiteral("llama-3.1-8b-instant"));
+        const QString model = qEnvironmentVariable("GROQ_QUERY_MODEL", QStringLiteral("openai/gpt-oss-20b"));
 
         const QJsonObject instructions{
             {QStringLiteral("known_statuses"), toJsonArray(knownStatuses)},
@@ -97,7 +97,8 @@ namespace GroqQuery
                 QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), question}}
             }},
             {QStringLiteral("temperature"), 0.1},
-            {QStringLiteral("max_tokens"), 512},
+            // gpt-oss reasons before it answers, so more than the answer needs.
+            {QStringLiteral("max_tokens"), 2048},
             {QStringLiteral("response_format"), QJsonObject{{QStringLiteral("type"), QStringLiteral("json_object")}}}
         };
 
