@@ -30,7 +30,7 @@ namespace AiSchedule
         QDate date;
         int dutyTypeId = -1;
         int memberId = -1;
-        int supportMemberId = -1; // -1: no backup
+        int supportMemberId = -1; // always -1: backups are no longer proposed
     };
 
     struct Slot

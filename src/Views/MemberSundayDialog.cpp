@@ -125,9 +125,6 @@ MemberSundayDialog::MemberSundayDialog(
     }
 
     // --- Their part this Sunday --------------------------------------------------
-    auto memberName = [userController](int id) {
-        return id > 0 ? userController->userById(id).name() : QString();
-    };
     auto addLine = [this](QVBoxLayout *box, const QString &title, const QString &detail) {
         auto *titleLabel = new QLabel(title, this);
         titleLabel->setStyleSheet(QStringLiteral("font-weight: 600;"));
@@ -143,28 +140,12 @@ MemberSundayDialog::MemberSundayDialog(
 
     auto *servingBox = new QGroupBox(tr("Serving"), this);
     auto *servingLayout = new QVBoxLayout(servingBox);
-    auto *backingBox = new QGroupBox(tr("Backing up"), this);
-    auto *backingLayout = new QVBoxLayout(backingBox);
     int serving = 0;
-    int backing = 0;
     for (const Duty &duty : sundayDuties) {
         const QString dutyName = dutyTypeController->dutyTypeById(duty.dutyTypeId()).iconAndName();
         if (duty.memberId() == member.id()) {
-            QStringList detail;
-            const QString backup = memberName(duty.supportMemberId());
-            if (!backup.isEmpty()) {
-                detail << backup;
-            }
-            if (!duty.notes().isEmpty()) {
-                detail << duty.notes();
-            }
-            addLine(servingLayout, dutyName, detail.join(QStringLiteral("  ·  ")));
+            addLine(servingLayout, dutyName, duty.notes());
             ++serving;
-        } else if (duty.supportMemberId() == member.id()) {
-            const QString main = memberName(duty.memberId());
-            addLine(backingLayout, dutyName,
-                    main.isEmpty() ? QString() : tr("Covering for %1").arg(main));
-            ++backing;
         }
     }
     if (serving == 0) {
@@ -173,14 +154,6 @@ MemberSundayDialog::MemberSundayDialog(
         servingLayout->addWidget(none);
     }
     layout->addWidget(servingBox);
-    if (backing > 0) {
-        layout->addWidget(backingBox);
-    } else {
-        // Not in any layout, so it would sit at the dialog's top-left
-        // corner; deleteLater() wouldn't run until the dialog closes (exec()
-        // runs its own event loop), so delete it now.
-        delete backingBox;
-    }
 
     // --- Buttons -------------------------------------------------------------------
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);

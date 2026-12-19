@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include <QApplication>
+#include <QCloseEvent>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QProcess>
@@ -406,4 +407,18 @@ void MainWindow::changeEvent(QEvent *event)
         // catches up when restored.
         m_changeWatcher.setPolling(!isMinimized());
     }
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    if (!m_scheduleTab->saveChanges()) {
+        if (MessageDialog::question(this, tr("Unsaved Schedule Changes"),
+                tr("Close Potters Portal and lose the schedule changes that couldn't be saved?"))
+            != QMessageBox::Yes) {
+            event->ignore();
+            return;
+        }
+        m_scheduleTab->discardChanges();
+    }
+    QMainWindow::closeEvent(event);
 }

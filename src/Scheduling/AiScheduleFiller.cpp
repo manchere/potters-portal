@@ -166,10 +166,8 @@ namespace AiSchedule
             const QDate date = duty.serviceDate();
             if (targetSundays.contains(date)) {
                 filledTypes[date].insert(duty.dutyTypeId());
-                for (int id : {duty.memberId(), duty.supportMemberId()}) {
-                    if (id > 0) {
-                        serving[date].insert(id);
-                    }
+                if (duty.memberId() > 0) {
+                    serving[date].insert(duty.memberId());
                 }
                 if (duty.memberId() > 0) {
                     ++alreadyOnTargets[duty.memberId()];
@@ -236,11 +234,9 @@ namespace AiSchedule
         };
         const QString systemPrompt = QStringLiteral(
             "You draw up a church's Sunday serving rota. For every Sunday in \"sundays\", "
-            "assign one member to each id in its duty_type_ids_to_fill, plus an optional "
-            "backup member who covers if they're absent.\n"
+            "assign one member to each id in its duty_type_ids_to_fill.\n"
             "Rules, most important first:\n"
-            "1. Never assign anyone (as member or backup) who is in that Sunday's "
-            "unavailable_member_ids.\n"
+            "1. Never assign anyone who is in that Sunday's unavailable_member_ids.\n"
             "2. Use only ids from duty_types and members. Never invent one.\n"
             "3. Prefer members whose recent_duties include that duty type -- they know how "
             "to do it. Only give a duty to someone new to it when nobody experienced is free.\n"
@@ -248,12 +244,9 @@ namespace AiSchedule
             "did it least recently, and count duties_already_on_these_sundays.\n"
             "5. Avoid giving one person two duties on the same Sunday, and avoid people in "
             "already_serving_member_ids, unless there's nobody else.\n"
-            "6. The backup must be a different person from the member, ideally someone who "
-            "has done that duty before; use null when there's no good choice.\n"
-            "7. Follow the Admin's notes, if any, unless they break rule 1 or 2.\n"
+            "6. Follow the Admin's notes, if any, unless they break rule 1 or 2.\n"
             "Reply with ONLY a raw JSON object (no markdown, no other text): "
-            "{\"assignments\": [{\"date\": \"YYYY-MM-DD\", \"duty_type_id\": 1, \"member_id\": 2, "
-            "\"support_member_id\": 3 or null}]}. Leave a duty out if nobody can do it.\n"
+            "{\"assignments\": [{\"date\": \"YYYY-MM-DD\", \"duty_type_id\": 1, \"member_id\": 2}]}. Leave a duty out if nobody can do it.\n"
             "Data: %1")
             .arg(QString::fromUtf8(QJsonDocument(context).toJson(QJsonDocument::Compact)));
         const QString userPrompt = instructions.trimmed().isEmpty()
@@ -303,16 +296,10 @@ namespace AiSchedule
             proposal.date = QDate::fromString(entry.value(QStringLiteral("date")).toString(), Qt::ISODate);
             proposal.dutyTypeId = idValue(entry.value(QStringLiteral("duty_type_id")));
             proposal.memberId = idValue(entry.value(QStringLiteral("member_id")));
-            proposal.supportMemberId = idValue(entry.value(QStringLiteral("support_member_id")));
             if (!open.value(proposal.date).contains(proposal.dutyTypeId)
                 || !memberIds.contains(proposal.memberId)
                 || away.value(proposal.date).contains(proposal.memberId)) {
                 continue;
-            }
-            // A bad backup only loses the backup, not the whole duty.
-            if (!memberIds.contains(proposal.supportMemberId) || proposal.supportMemberId == proposal.memberId
-                || away.value(proposal.date).contains(proposal.supportMemberId)) {
-                proposal.supportMemberId = -1;
             }
             open[proposal.date].remove(proposal.dutyTypeId);
             result.proposals.append(proposal);

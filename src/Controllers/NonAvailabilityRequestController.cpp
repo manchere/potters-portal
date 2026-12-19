@@ -158,10 +158,10 @@ bool NonAvailabilityRequestController::decide(int requestId, RequestStatus statu
         const QVariant supportId = lookup.value(QStringLiteral("support_member_id"));
         QString sql;
         if (!memberId.isNull() && memberId.toInt() == userId) {
-            // The backup serves instead; with no backup the duty is left
-            // unfilled for the Admin to reassign.
+            // The duty is left unfilled for the Admin to reassign (backups
+            // are no longer used, so any old one is cleared too).
             sql = QStringLiteral(
-                "UPDATE duties SET member_id = support_member_id, support_member_id = NULL, updated_at = now() "
+                "UPDATE duties SET member_id = NULL, support_member_id = NULL, updated_at = now() "
                 "WHERE id = :duty_id");
         } else if (!supportId.isNull() && supportId.toInt() == userId) {
             sql = QStringLiteral(

@@ -40,9 +40,8 @@ public slots:
     bool create(NonAvailabilityRequest &request);
 
     // FR-5.2. Approving takes the requester off the duty in the same
-    // transaction: if they were serving, their backup (if any) serves
-    // instead and the backup slot empties; if they were the backup, the
-    // backup slot empties. Both refuse a request that's no longer pending
+    // transaction, leaving the duty unfilled for the Admin to reassign.
+    // Both refuse a request that's no longer pending
     // or whose Sunday has passed. adminId is recorded as decided_by.
     bool approve(int requestId, int adminId);
     bool deny(int requestId, int adminId);

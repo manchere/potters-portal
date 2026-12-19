@@ -1409,6 +1409,14 @@ Notez dès maintenant le nouveau mot de passe.</translation>
         <source>Feedback</source>
         <translation>Retours</translation>
     </message>
+    <message>
+        <source>Unsaved Schedule Changes</source>
+        <translation>Modifications du planning non enregistrées</translation>
+    </message>
+    <message>
+        <source>Close Potters Portal and lose the schedule changes that couldn't be saved?</source>
+        <translation>Fermer Potters Portal et perdre les modifications du planning qui n'ont pas pu être enregistrées ?</translation>
+    </message>
 </context>
 <context>
     <name>MemberEditDialog</name>
@@ -1806,8 +1814,8 @@ Notez dès maintenant le nouveau mot de passe.</translation>
         <translation>Regrouper les tâches de chaque membre sur une ligne</translation>
     </message>
     <message>
-        <source>Show one row per member with all their duties. Each duty keeps its own backup and can still be edited on its own.</source>
-        <translation>Afficher une ligne par membre avec toutes ses tâches. Chaque tâche garde son propre remplaçant et reste modifiable séparément.</translation>
+        <source>Show one row per member with all their duties. Each duty can still be edited on its own.</source>
+        <translation>Afficher une ligne par membre avec toutes ses tâches. Chaque tâche reste modifiable séparément.</translation>
     </message>
     <message>
         <source>Edit</source>
@@ -1846,8 +1854,8 @@ Notez dès maintenant le nouveau mot de passe.</translation>
         <translation>Remplaçant</translation>
     </message>
     <message>
-        <source>Edit just this duty and its backup</source>
-        <translation>Modifier seulement cette tâche et son remplaçant</translation>
+        <source>Edit just this duty</source>
+        <translation>Modifier seulement cette tâche</translation>
     </message>
     <message>
         <source>Nobody assigned</source>
@@ -1986,8 +1994,8 @@ Attention : ces membres se sont indiqués indisponibles ce jour-là :
         <translation>Accepter</translation>
     </message>
     <message>
-        <source>Take them off this duty; their backup serves instead</source>
-        <translation>Retirer cette personne de la tâche ; son remplaçant sert à sa place</translation>
+        <source>Take them off this duty, leaving it for you to fill</source>
+        <translation>Retirer cette personne de la tâche, qui restera à pourvoir</translation>
     </message>
     <message>
         <source>Deny</source>
@@ -2002,16 +2010,16 @@ Attention : ces membres se sont indiqués indisponibles ce jour-là :
         <translation>Voir le dimanche</translation>
     </message>
     <message>
-        <source>%1 will be taken off %2 on %3. Their backup, %4, will serve instead.</source>
-        <translation>%1 sera retiré(e) de %2 le %3. Son remplaçant, %4, servira à sa place.</translation>
+        <source>%1 will be taken off %2 on %3. The duty will be left for you to fill.</source>
+        <translation>%1 sera retiré(e) de %2 le %3. La tâche restera à pourvoir.</translation>
     </message>
     <message>
-        <source>%1 will be taken off %2 on %3. There's no backup, so the duty will be left for you to fill.</source>
-        <translation>%1 sera retiré(e) de %2 le %3. Il n'y a pas de remplaçant : la tâche restera à pourvoir.</translation>
+        <source>%1 already has %2 on this Sunday.</source>
+        <translation>%1 a déjà %2 ce dimanche.</translation>
     </message>
     <message>
-        <source>%1 will no longer be the backup for %2 on %3.</source>
-        <translation>%1 ne sera plus remplaçant pour %2 le %3.</translation>
+        <source>%1 already has %2 on that Sunday.</source>
+        <translation>%1 a déjà %2 ce dimanche-là.</translation>
     </message>
     <message>
         <source>%1 is no longer on %2 on %3, so the schedule won't change.</source>
@@ -2036,6 +2044,78 @@ Attention : ces membres se sont indiqués indisponibles ce jour-là :
     <message>
         <source>Deny Absence</source>
         <translation>Refuser l'absence</translation>
+    </message>
+    <message>
+        <source>Save Changes</source>
+        <translation>Enregistrer les modifications</translation>
+    </message>
+    <message>
+        <source>Save your schedule changes. They're also saved when you leave this page.</source>
+        <translation>Enregistrer vos modifications du planning. Elles sont aussi enregistrées quand vous quittez cette page.</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Annuler les modifications</translation>
+    </message>
+    <message>
+        <source>Undo the schedule changes made since the last save</source>
+        <translation>Annuler les modifications du planning faites depuis le dernier enregistrement</translation>
+    </message>
+    <message>
+        <source>This Sunday has passed, so its schedule can't be changed.</source>
+        <translation>Ce dimanche est passé, son planning ne peut donc plus être modifié.</translation>
+    </message>
+    <message>
+        <source>Delete all %1 duties on %2? Once saved, any time-off requests members sent for them are deleted too.</source>
+        <translation>Supprimer les %1 tâches du %2 ? Une fois enregistré, les demandes de congé envoyées pour elles sont aussi supprimées.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Added %n duty(s) to the schedule. Save Changes keeps them; Discard takes them back off.</source>
+        <translation>
+            <numerusform>%n tâche ajoutée au planning. « Enregistrer les modifications » la garde ; « Annuler les modifications » la retire.</numerusform>
+            <numerusform>%n tâches ajoutées au planning. « Enregistrer les modifications » les garde ; « Annuler les modifications » les retire.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>
+
+%n couldn't be added: their Sunday has passed.</source>
+        <translation>
+            <numerusform>
+
+%n n'a pas pu être ajoutée : son dimanche est passé.</numerusform>
+            <numerusform>
+
+%n n'ont pas pu être ajoutées : leur dimanche est passé.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unsaved change(s)</source>
+        <translation>
+            <numerusform>%n modification non enregistrée</numerusform>
+            <numerusform>%n modifications non enregistrées</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The schedule changes couldn't be saved:
+%1
+
+They're still here: try again, or Discard them.</source>
+        <translation>Les modifications du planning n'ont pas pu être enregistrées :
+%1
+
+Elles sont conservées : réessayez, ou annulez-les.</translation>
+    </message>
+    <message>
+        <source>Discard Changes</source>
+        <translation>Annuler les modifications</translation>
+    </message>
+    <message numerus="yes">
+        <source>Undo the %n schedule change(s) made since the last save?</source>
+        <translation>
+            <numerusform>Annuler la modification du planning faite depuis le dernier enregistrement ?</numerusform>
+            <numerusform>Annuler les %n modifications du planning faites depuis le dernier enregistrement ?</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -2411,6 +2491,32 @@ Attention : ces membres se sont indiqués indisponibles ce jour-là :
     <message>
         <source>Another member already uses this phone number.</source>
         <translation>Un autre membre utilise déjà ce numéro de téléphone.</translation>
+    </message>
+</context>
+<context>
+    <name>ScheduleBoard</name>
+    <message>
+        <source>Sunday</source>
+        <translation>Dimanche</translation>
+    </message>
+    <message>
+        <source>Take %1 off this duty</source>
+        <translation>Retirer %1 de cette tâche</translation>
+    </message>
+    <message>
+        <source>Drop a member here</source>
+        <translation>Déposez un membre ici</translation>
+    </message>
+    <message>
+        <source>Nobody on this duty yet</source>
+        <translation>Personne sur cette tâche pour l'instant</translation>
+    </message>
+</context>
+<context>
+    <name>BoardPersonCard</name>
+    <message>
+        <source>Not saved yet</source>
+        <translation>Pas encore enregistré</translation>
     </message>
 </context>
 </TS>

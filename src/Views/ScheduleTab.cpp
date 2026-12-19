@@ -10,6 +10,8 @@
 #include <QEvent>
 #include <QFont>
 #include <QGroupBox>
+#include <QHideEvent>
+#include <utility>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -106,6 +108,20 @@ ScheduleTab::ScheduleTab(
     subtitle->setObjectName(QStringLiteral("pageSubtitle"));
     subtitle->setWordWrap(true);
 
+    m_saveButton = new QPushButton(tr("Save Changes"), this);
+    m_saveButton->setToolTip(tr("Save your schedule changes. They're also saved when you leave this page."));
+    connect(m_saveButton, &QPushButton::clicked, this, [this] { saveChanges(); });
+    m_discardButton = new QPushButton(tr("Discard"), this);
+    m_discardButton->setObjectName(QStringLiteral("secondaryButton"));
+    m_discardButton->setToolTip(tr("Undo the schedule changes made since the last save"));
+    connect(m_discardButton, &QPushButton::clicked, this, &ScheduleTab::discardClicked);
+    m_unsavedLabel = new QLabel(this);
+    m_unsavedLabel->setObjectName(QStringLiteral("accentLabel"));
+    m_unsavedLabel->setWordWrap(true);
+    auto *saveShortcut = new QShortcut(QKeySequence::Save, this);
+    saveShortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(saveShortcut, &QShortcut::activated, this, [this] { saveChanges(); });
+
     m_assignButton = new QPushButton(tr("Assign Duty"), this);
     connect(m_assignButton, &QPushButton::clicked, this, &ScheduleTab::assignClicked);
     m_copyButton = new QPushButton(tr("Copy Schedule"), this);
@@ -150,8 +166,8 @@ ScheduleTab::ScheduleTab(
     connect(m_resultsList, &QListWidget::itemDoubleClicked, this, &ScheduleTab::memberDoubleClicked);
 
     m_combineCheck = new QCheckBox(tr("Combine each member's duties into one row"), this);
-    m_combineCheck->setToolTip(tr("Show one row per member with all their duties. Each duty keeps its own backup "
-        "and can still be edited on its own."));
+    m_combineCheck->setToolTip(tr("Show one row per member with all their duties. Each duty can still be edited "
+        "on its own."));
     connect(m_combineCheck, &QCheckBox::toggled, this, &ScheduleTab::rebuildResults);
 
     m_editButton = new QPushButton(tr("Edit"), this);
@@ -242,6 +258,10 @@ ScheduleTab::ScheduleTab(
     m_viewStack->addWidget(boardPage);
 
     auto *actionBar = new ActionBar(this);
+    actionBar->addWidget(m_saveButton);
+    actionBar->addWidget(m_discardButton);
+    actionBar->addWidget(m_unsavedLabel);
+    actionBar->addSeparator();
     actionBar->addWidget(m_assignButton);
     actionBar->addWidget(m_editButton);
     actionBar->addSeparator();
@@ -337,6 +357,7 @@ ScheduleTab::ScheduleTab(
     const QSettings settings(QString::fromLatin1(kSettingsOrg), QString::fromLatin1(kSettingsApp));
     setBoardView(settings.value(QString::fromLatin1(kBoardViewKey), false).toBool());
 
+    loadData();
     populateSundayList();
     selectSunday(nearestSunday(QDate::currentDate()));
 }
@@ -363,8 +384,8 @@ namespace
         return pill;
     }
 
-    // Fits the list row to its widget, so nothing (e.g. the backup's
-    // badge) is cut off at the bottom.
+    // Fits the list row to its widget, so nothing is cut off at the
+    // bottom.
     void setRowWidget(QListWidget *list, QListWidgetItem *item, QWidget *row)
     {
         row->ensurePolished();
@@ -459,39 +480,15 @@ bool ScheduleTab::eventFilter(QObject *watched, QEvent *event)
     return QWidget::eventFilter(watched, event);
 }
 
-// The backup's small badge and their name on one line (or a dash), with
-// no caption -- hovering says "Backup". The name shortens before the
-// badge would be hidden.
-QWidget *ScheduleTab::buildBackupLine(const Duty &duty, QWidget *parent)
-{
-    auto *line = new QWidget(parent);
-    auto *layout = new QHBoxLayout(line);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(6);
-    line->setToolTip(tr("Backup"));
-    const User backup = duty.supportMemberId() > 0 ? m_userController->userById(duty.supportMemberId()) : User();
-    if (backup.id() >= 0) {
-        layout->addWidget(MemberBadge::make(backup.name(), backup.color(), 20, line), 0, Qt::AlignVCenter);
-        auto *backupName = new ElidedLabel(backup.name(), line);
-        backupName->setObjectName(QStringLiteral("dutyBackupName"));
-        layout->addWidget(backupName, 1, Qt::AlignVCenter);
-    } else {
-        auto *none = new QLabel(QStringLiteral("—"), line);
-        none->setObjectName(QStringLiteral("mutedLabel"));
-        layout->addWidget(none, 1, Qt::AlignVCenter);
-    }
-    return line;
-}
-
-// The duty's pill in a column m_dutyColumnWidth wide, so the backups
-// after it line up from row to row.
+// The duty's pill in a column m_dutyColumnWidth wide, so the pills line
+// up from row to row.
 QWidget *ScheduleTab::buildDutyCell(const Duty &duty, QWidget *parent)
 {
     auto *cell = new QWidget(parent);
     cell->setFixedWidth(m_dutyColumnWidth);
     auto *layout = new QHBoxLayout(cell);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(makeDutyPill(m_dutyTypeController->dutyTypeById(duty.dutyTypeId()).iconAndName(), cell), 0, Qt::AlignVCenter);
+    layout->addWidget(makeDutyPill(dutyTypeFor(duty.dutyTypeId()).iconAndName(), cell), 0, Qt::AlignVCenter);
     layout->addStretch();
     return cell;
 }
@@ -503,14 +500,14 @@ QToolButton *ScheduleTab::buildEditButton(int dutyId, QWidget *parent)
     auto *editButton = new QToolButton(parent);
     editButton->setObjectName(QStringLiteral("dutyEditButton"));
     editButton->setText(tr("Edit"));
-    editButton->setToolTip(tr("Edit just this duty and its backup"));
+    editButton->setToolTip(tr("Edit just this duty"));
     editButton->setCursor(Qt::PointingHandCursor);
     connect(editButton, &QToolButton::clicked, this, [this, dutyId] { editDuty(dutyId); });
     return editButton;
 }
 
 // One duty, laid out across the full row: the member (badge, name in
-// bold, any notes beneath), the duty as an icon pill, the backup, and
+// bold, any notes beneath), the duty as an icon pill, and
 // (for an Admin on an upcoming Sunday) an Edit button.
 QWidget *ScheduleTab::buildRow(const Duty &duty)
 {
@@ -519,7 +516,7 @@ QWidget *ScheduleTab::buildRow(const Duty &duty)
     layout->setContentsMargins(10, 6, 12, 6);
     layout->setSpacing(12);
 
-    const User member = duty.memberId() > 0 ? m_userController->userById(duty.memberId()) : User();
+    const User member = userFor(duty.memberId());
     if (member.id() >= 0) {
         layout->addWidget(MemberBadge::make(member.name(), member.color(), 32, row));
     } else {
@@ -547,14 +544,14 @@ QWidget *ScheduleTab::buildDutyContent(const Duty &duty, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(m_rowsStacked ? 4 : 12);
     layout->addWidget(buildDutyCell(duty, content));
-    layout->addWidget(buildBackupLine(duty, content), 1);
+    layout->addStretch(1);
     m_dutyContents.append(content);
 
     QWidget *notes = buildAbsenceNotes(duty, parent);
     if (!notes) {
         return content;
     }
-    // The notes go under the duty and backup, whichever way those are laid
+    // The notes go under the duty, whichever way it's laid
     // out (setRowsStacked only flips content's own layout).
     auto *wrapper = new QWidget(parent);
     auto *wrapperLayout = new QVBoxLayout(wrapper);
@@ -584,7 +581,7 @@ QWidget *ScheduleTab::buildAbsenceNotes(const Duty &duty, QWidget *parent)
             layout->setContentsMargins(0, 0, 0, 0);
             layout->setSpacing(1);
         }
-        const QString name = m_userController->userById(request.userId()).name();
+        const QString name = userFor(request.userId()).name();
         const bool approved = request.status() == RequestStatus::Approved;
         auto *label = new ElidedLabel(approved
             ? tr("🙋 %1 asked to be absent · approved").arg(name)
@@ -597,8 +594,8 @@ QWidget *ScheduleTab::buildAbsenceNotes(const Duty &duty, QWidget *parent)
 }
 
 // One member with all their duties on this Sunday: badge and name (with
-// any notes) on the left, then a line per duty -- its pill, its own
-// backup, and an Edit button for just that duty.
+// any notes) on the left, then a line per duty -- its pill and an Edit
+// button for just that duty.
 QWidget *ScheduleTab::buildMemberRow(const User &member, const QVector<Duty> &duties)
 {
     auto *row = new QWidget(m_resultsList);
@@ -641,6 +638,11 @@ QWidget *ScheduleTab::buildMemberRow(const User &member, const QVector<Duty> &du
 
 void ScheduleTab::setAdminMode(bool isAdmin, int adminId)
 {
+    // Signing out saves the Admin's edits (or, if that fails, drops them:
+    // nobody else may make them).
+    if (m_isAdmin && !isAdmin && !saveChanges()) {
+        discardChanges();
+    }
     m_isAdmin = isAdmin;
     m_adminId = isAdmin ? adminId : -1;
     m_assignButton->setVisible(isAdmin);
@@ -649,6 +651,7 @@ void ScheduleTab::setAdminMode(bool isAdmin, int adminId)
     m_pasteButton->setVisible(isAdmin);
     m_aiFillButton->setVisible(isAdmin);
     m_copiedLabel->setVisible(isAdmin);
+    updateUnsavedState();
     reloadRequests();
     updateActionState();
     // Rows carry per-duty Edit buttons only an Admin sees.
@@ -708,7 +711,8 @@ void ScheduleTab::pasteScheduleClicked()
     }
     const QDate fromDate = m_copiedDate;
     const QDate toDate = m_selectedDate;
-    const int sourceCount = m_dutyController->dutiesForDate(fromDate).size();
+    const QVector<Duty> source = dutiesOn(fromDate);
+    const int sourceCount = source.size();
     if (sourceCount == 0) {
         MessageDialog::information(this, tr("Paste Schedule"),
             tr("%1 no longer has any duties to copy.").arg(formatSunday(fromDate)));
@@ -716,7 +720,8 @@ void ScheduleTab::pasteScheduleClicked()
         updateCopyPasteState();
         return;
     }
-    const int existingCount = m_dutyController->dutiesForDate(toDate).size();
+    const QVector<Duty> existing = dutiesOn(toDate);
+    const int existingCount = existing.size();
 
     bool replaceExisting = false;
     if (existingCount == 0) {
@@ -743,20 +748,47 @@ void ScheduleTab::pasteScheduleClicked()
         }
     }
 
+    // As DutyController::copySchedule does it: with Add, a duty is skipped
+    // when that Sunday already has the same duty for the same member (or
+    // the same unfilled duty).
     int copied = 0;
     int skipped = 0;
-    if (!m_dutyController->copySchedule(fromDate, toDate, replaceExisting, &copied, &skipped)) {
-        MessageDialog::critical(this, tr("Paste Schedule"), m_dutyController->lastError());
-        return;
+    if (replaceExisting) {
+        for (const Duty &duty : existing) {
+            stageRemove(duty.id());
+        }
     }
-    populateSundayList();
+    for (const Duty &from : source) {
+        const bool alreadyThere = !replaceExisting
+            && std::any_of(existing.cbegin(), existing.cend(), [&from](const Duty &duty) {
+                   return duty.dutyTypeId() == from.dutyTypeId()
+                       && std::max(duty.memberId(), -1) == std::max(from.memberId(), -1);
+               });
+        if (alreadyThere) {
+            ++skipped;
+            continue;
+        }
+        Duty duty = from;
+        duty.setServiceDate(toDate);
+        stageAdd(duty);
+        ++copied;
+    }
+    scheduleEdited();
     selectSunday(toDate);
 
     QString summary = tr("Pasted %1 duties onto %2.").arg(copied).arg(formatSunday(toDate));
     if (skipped > 0) {
         summary += tr("\nSkipped %1 already on that Sunday.").arg(skipped);
     }
-    const QStringList unavailable = m_dutyController->membersMarkedUnavailable(toDate);
+    QStringList unavailable;
+    const QSet<int> away = m_dutyController->membersAwayBetween(toDate, toDate).value(toDate);
+    for (const Duty &duty : dutiesOn(toDate)) {
+        const QString name = userFor(duty.memberId()).name();
+        if (away.contains(duty.memberId()) && !name.isEmpty() && !unavailable.contains(name)) {
+            unavailable.append(name);
+        }
+    }
+    std::sort(unavailable.begin(), unavailable.end());
     if (!unavailable.isEmpty()) {
         summary += tr("\n\nHeads up: these members marked themselves unavailable that day:\n  %1")
             .arg(unavailable.join(QStringLiteral("\n  ")));
@@ -774,27 +806,16 @@ void ScheduleTab::populateSundayList()
 {
     m_sundayList->clear();
 
-    // One query each for members and duties up front, rather than a
-    // userById/dutyTypeById round trip per duty.
-    QHash<int, QString> memberNames;
-    for (const User &user : m_userController->allUsers()) {
-        memberNames.insert(user.id(), user.name());
-    }
-    QHash<int, QString> dutyTypeNames;
-    for (const DutyType &dutyType : m_dutyTypeController->allDutyTypes()) {
-        dutyTypeNames.insert(dutyType.id(), dutyType.name());
-    }
-
+    // From what loadData read (with the unsaved edits): no queries here.
     m_datesWithDuties.clear();
     m_sundaySearchText.clear();
-    for (const Duty &duty : m_dutyController->allDuties()) {
+    for (const Duty &duty : std::as_const(m_duties)) {
         const QDate date = duty.serviceDate();
         m_datesWithDuties.insert(date);
         m_sundaySearchText[date].append(QStringList{
             sundaySearchText(date),
-            dutyTypeNames.value(duty.dutyTypeId()),
-            memberNames.value(duty.memberId()),
-            memberNames.value(duty.supportMemberId()),
+            dutyTypeFor(duty.dutyTypeId()).name(),
+            userFor(duty.memberId()).name(),
         }.join(QLatin1Char(' ')).toLower());
     }
 
@@ -961,7 +982,7 @@ void ScheduleTab::rebuildResults()
 
     m_requestsByDuty.clear();
     if (m_isAdmin) {
-        for (const NonAvailabilityRequest &request : m_requestController->listForDate(m_selectedDate)) {
+        for (const NonAvailabilityRequest &request : requestsOn(m_selectedDate)) {
             m_requestsByDuty[request.dutyId()].append(request);
         }
     }
@@ -970,7 +991,7 @@ void ScheduleTab::rebuildResults()
         return;
     }
 
-    const QVector<Duty> duties = m_dutyController->dutiesForDate(m_selectedDate);
+    const QVector<Duty> duties = dutiesOn(m_selectedDate);
     if (duties.isEmpty()) {
         auto *item = new QListWidgetItem(m_resultsList);
         item->setFlags(item->flags() & ~Qt::ItemIsSelectable);
@@ -980,7 +1001,7 @@ void ScheduleTab::rebuildResults()
     }
     m_dutyColumnWidth = 0;
     for (const Duty &duty : duties) {
-        QLabel *probe = makeDutyPill(m_dutyTypeController->dutyTypeById(duty.dutyTypeId()).iconAndName(), m_resultsList);
+        QLabel *probe = makeDutyPill(dutyTypeFor(duty.dutyTypeId()).iconAndName(), m_resultsList);
         m_dutyColumnWidth = std::max(m_dutyColumnWidth, probe->minimumWidth());
         delete probe;
     }
@@ -1001,7 +1022,7 @@ void ScheduleTab::rebuildResults()
     QVector<int> memberOrder;
     QHash<int, QVector<Duty>> byMember;
     for (const Duty &duty : duties) {
-        const int key = duty.memberId() > 0 && m_userController->userById(duty.memberId()).id() >= 0
+        const int key = duty.memberId() > 0 && userFor(duty.memberId()).id() >= 0
             ? duty.memberId() : -duty.id() - 1;
         if (!byMember.contains(key)) {
             memberOrder.append(key);
@@ -1018,7 +1039,7 @@ void ScheduleTab::rebuildResults()
             continue;
         }
         item->setData(Qt::UserRole + 1, key);
-        setRowWidget(m_resultsList, item, buildMemberRow(m_userController->userById(key), memberDuties));
+        setRowWidget(m_resultsList, item, buildMemberRow(userFor(key), memberDuties));
     }
     finishRows();
 }
@@ -1056,17 +1077,17 @@ void ScheduleTab::assignClicked()
     if (!m_isAdmin || !selectedSundayEditable()) {
         return;
     }
-    AssignDutyDialog dialog(Duty(), m_selectedDate, m_userController->allUsers(), m_dutyTypeController, this);
+    AssignDutyDialog dialog(Duty(), m_selectedDate, m_userList, m_dutyTypeController, this);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
-    Duty newDuty = dialog.duty();
-    if (!m_dutyController->addDuty(newDuty)) {
-        MessageDialog::critical(this, tr("Assign Duty"), m_dutyController->lastError());
+    const Duty newDuty = dialog.duty();
+    if (!DutyController::isEditableDate(newDuty.serviceDate())) {
+        MessageDialog::critical(this, tr("Assign Duty"), tr("This Sunday has passed, so its schedule can't be changed."));
         return;
     }
-    populateSundayList();
-    selectSunday(m_selectedDate);
+    stageAdd(newDuty);
+    scheduleEdited();
 }
 
 void ScheduleTab::editClicked()
@@ -1086,21 +1107,22 @@ void ScheduleTab::editDuty(int dutyId)
     if (!m_isAdmin || !selectedSundayEditable()) {
         return;
     }
-    const Duty existing = m_dutyController->dutyById(dutyId);
-    if (existing.id() < 0) {
+    const Duty existing = dutyFor(dutyId);
+    if (existing.id() < 0 || !DutyController::isEditableDate(existing.serviceDate())) {
         return;
     }
-    AssignDutyDialog dialog(existing, existing.serviceDate(), m_userController->allUsers(), m_dutyTypeController, this);
+    AssignDutyDialog dialog(existing, existing.serviceDate(), m_userList, m_dutyTypeController, this);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
     Duty updated = dialog.duty();
-    if (!m_dutyController->updateDuty(updated)) {
-        MessageDialog::critical(this, tr("Edit Duty"), m_dutyController->lastError());
+    updated.setId(existing.id());
+    if (!DutyController::isEditableDate(updated.serviceDate())) {
+        MessageDialog::critical(this, tr("Edit Duty"), tr("This Sunday has passed, so its schedule can't be changed."));
         return;
     }
-    populateSundayList();
-    selectSunday(m_selectedDate);
+    stageUpdate(updated);
+    scheduleEdited();
 }
 
 void ScheduleTab::deleteClicked()
@@ -1110,37 +1132,29 @@ void ScheduleTab::deleteClicked()
     }
     if (m_selectedMemberId > 0) {
         QVector<int> dutyIds;
-        for (const Duty &duty : m_dutyController->dutiesForDate(m_selectedDate)) {
+        for (const Duty &duty : dutiesOn(m_selectedDate)) {
             if (duty.memberId() == m_selectedMemberId) {
                 dutyIds.append(duty.id());
             }
         }
-        const QString name = m_userController->userById(m_selectedMemberId).name();
+        const QString name = userFor(m_selectedMemberId).name();
         const QString question = tr("Remove %1 from this Sunday? This deletes their %2 duties.")
             .arg(name).arg(dutyIds.size());
         if (MessageDialog::question(this, tr("Remove Member"), question) != QMessageBox::Yes) {
             return;
         }
         for (int dutyId : std::as_const(dutyIds)) {
-            if (!m_dutyController->removeDuty(dutyId)) {
-                MessageDialog::critical(this, tr("Remove Member"), m_dutyController->lastError());
-                break;
-            }
+            stageRemove(dutyId);
         }
-        populateSundayList();
-        selectSunday(m_selectedDate);
+        scheduleEdited();
         return;
     }
     if (MessageDialog::question(this, tr("Delete Duty"), tr("Delete this duty?"))
         != QMessageBox::Yes) {
         return;
     }
-    if (!m_dutyController->removeDuty(m_selectedDutyId)) {
-        MessageDialog::critical(this, tr("Delete Duty"), m_dutyController->lastError());
-        return;
-    }
-    populateSundayList();
-    selectSunday(m_selectedDate);
+    stageRemove(m_selectedDutyId);
+    scheduleEdited();
 }
 
 void ScheduleTab::memberDoubleClicked(QListWidgetItem *item)
@@ -1149,7 +1163,7 @@ void ScheduleTab::memberDoubleClicked(QListWidgetItem *item)
         return;
     }
     const int dutyId = item->data(Qt::UserRole).toInt();
-    const Duty duty = m_dutyController->dutyById(dutyId);
+    const Duty duty = dutyFor(dutyId);
     if (duty.id() < 0) {
         return;
     }
@@ -1159,7 +1173,7 @@ void ScheduleTab::memberDoubleClicked(QListWidgetItem *item)
         }
         return;
     }
-    const User user = m_userController->userById(duty.memberId());
+    const User user = userFor(duty.memberId());
     if (user.id() < 0) {
         return;
     }
@@ -1174,7 +1188,7 @@ void ScheduleTab::memberDoubleClicked(QListWidgetItem *item)
     // summary for another Sunday picked on its strip lead to each other
     // until one of them is closed or Edit is chosen.
     for (;;) {
-        const QVector<Duty> duties = m_dutyController->dutiesForDate(date);
+        const QVector<Duty> duties = dutiesOn(date);
         const bool hasDuty = std::any_of(duties.cbegin(), duties.cend(), [&user](const Duty &d) {
             return d.memberId() == user.id();
         });
@@ -1220,7 +1234,7 @@ QHash<QDate, MemberSundayDialog::DayState> ScheduleTab::memberSundayStates(int u
         }
     };
 
-    // Serving or backing up, as the app's "my duties" counts them.
+    // The duties they serve.
     QHash<int, QDate> dutyDates;
     for (const Duty &duty : m_dutyController->allDutiesForMember(userId)) {
         dutyDates.insert(duty.id(), duty.serviceDate());
@@ -1246,7 +1260,10 @@ QHash<QDate, MemberSundayDialog::DayState> ScheduleTab::memberSundayStates(int u
 void ScheduleTab::editMemberOnSchedule(int memberId)
 {
     QVector<Duty> current;
-    for (const Duty &duty : m_dutyController->dutiesForDate(m_selectedDate)) {
+    if (!m_isAdmin || !selectedSundayEditable()) {
+        return;
+    }
+    for (const Duty &duty : dutiesOn(m_selectedDate)) {
         if (duty.memberId() == memberId) {
             current.append(duty);
         }
@@ -1254,26 +1271,22 @@ void ScheduleTab::editMemberOnSchedule(int memberId)
     if (current.isEmpty()) {
         return;
     }
-    AddToScheduleDialog dialog(m_selectedDate, m_userController->allUsers(), m_dutyTypeController, this, current);
+    AddToScheduleDialog dialog(m_selectedDate, m_userList, m_dutyTypeController, this, current);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
 
-    // Keep duties still wanted (with their own backups; updating notes
+    // Keep duties still wanted (updating notes
     // unless they differ per duty and were left alone), remove the ones
     // taken off, add the new ones.
     const QVector<Duty> wanted = dialog.duties();
     const bool keepNotes = dialog.keepsEachNotes();
-    bool ok = true;
     for (const Duty &existing : std::as_const(current)) {
         const auto match = std::find_if(wanted.cbegin(), wanted.cend(), [&existing](const Duty &duty) {
             return duty.dutyTypeId() == existing.dutyTypeId();
         });
         if (match == wanted.cend()) {
-            ok = m_dutyController->removeDuty(existing.id());
-            if (!ok) {
-                break;
-            }
+            stageRemove(existing.id());
             continue;
         }
         Duty updated = existing;
@@ -1281,33 +1294,24 @@ void ScheduleTab::editMemberOnSchedule(int memberId)
             updated.setNotes(match->notes());
         }
         if (updated.notes() != existing.notes()) {
-            ok = m_dutyController->updateDuty(updated);
-        }
-        if (!ok) {
-            break;
+            stageUpdate(updated);
         }
     }
-    for (Duty duty : wanted) {
-        if (!ok) {
-            break;
-        }
+    for (const Duty &duty : wanted) {
         const bool alreadyThere = std::any_of(current.cbegin(), current.cend(), [&duty](const Duty &existing) {
             return existing.dutyTypeId() == duty.dutyTypeId();
         });
         if (!alreadyThere) {
-            ok = m_dutyController->addDuty(duty);
+            stageAdd(duty);
         }
     }
-    if (!ok) {
-        MessageDialog::critical(this, tr("Edit Member"), m_dutyController->lastError());
-    }
-    populateSundayList();
-    selectSunday(m_selectedDate);
+    scheduleEdited();
 }
 
 void ScheduleTab::refresh()
 {
     const QDate previouslySelected = m_selectedDate;
+    loadData();
     populateSundayList();
     selectSunday(previouslySelected);
     updateCopyPasteState();
@@ -1336,6 +1340,9 @@ void ScheduleTab::reloadRequests()
     const bool wantVisible = m_isAdmin && !pending.isEmpty();
     if (!changed && m_requestsBox->isVisibleTo(this) == wantVisible) {
         return;
+    }
+    if (changed) {
+        m_requestsByDate.clear();
     }
     rebuildRequestsPanel();
     // A new request may be against the Sunday on screen.
@@ -1366,9 +1373,9 @@ void ScheduleTab::rebuildRequestsPanel()
 // it, with Approve / Deny and a way to open that Sunday.
 QWidget *ScheduleTab::buildRequestCard(const NonAvailabilityRequest &request)
 {
-    const User member = m_userController->userById(request.userId());
-    const Duty duty = m_dutyController->dutyById(request.dutyId());
-    const QString dutyName = m_dutyTypeController->dutyTypeById(duty.dutyTypeId()).iconAndName();
+    const User member = userFor(request.userId());
+    const Duty duty = dutyFor(request.dutyId());
+    const QString dutyName = dutyTypeFor(duty.dutyTypeId()).iconAndName();
 
     auto *card = new QFrame;
     card->setObjectName(QStringLiteral("requestCard"));
@@ -1385,8 +1392,6 @@ QWidget *ScheduleTab::buildRequestCard(const NonAvailabilityRequest &request)
     QString role;
     if (duty.memberId() == request.userId()) {
         role = tr("serving");
-    } else if (duty.supportMemberId() == request.userId()) {
-        role = tr("backup");
     } else {
         role = tr("no longer on this duty");
     }
@@ -1410,7 +1415,7 @@ QWidget *ScheduleTab::buildRequestCard(const NonAvailabilityRequest &request)
     auto *buttons = new QVBoxLayout;
     buttons->setSpacing(6);
     auto *approve = new QPushButton(tr("Approve"), card);
-    approve->setToolTip(tr("Take them off this duty; their backup serves instead"));
+    approve->setToolTip(tr("Take them off this duty, leaving it for you to fill"));
     connect(approve, &QPushButton::clicked, this, [this, requestId] { approveRequest(requestId); });
     auto *deny = new QPushButton(tr("Deny"), card);
     deny->setObjectName(QStringLiteral("dangerButton"));
@@ -1440,21 +1445,20 @@ void ScheduleTab::approveRequest(int requestId)
         return;
     }
     const NonAvailabilityRequest request = *it;
-    const Duty duty = m_dutyController->dutyById(request.dutyId());
-    const QString name = m_userController->userById(request.userId()).name();
-    const QString dutyName = m_dutyTypeController->dutyTypeById(duty.dutyTypeId()).name();
+    // Approving changes the duty in the database, so the edits made here
+    // go in first.
+    if (!saveChanges()) {
+        return;
+    }
+    const Duty duty = dutyFor(request.dutyId());
+    const QString name = userFor(request.userId()).name();
+    const QString dutyName = dutyTypeFor(duty.dutyTypeId()).name();
     const QString date = formatSunday(duty.serviceDate());
 
     QString effect;
     if (duty.memberId() == request.userId()) {
-        const User backup = duty.supportMemberId() > 0 ? m_userController->userById(duty.supportMemberId()) : User();
-        effect = backup.id() >= 0
-            ? tr("%1 will be taken off %2 on %3. Their backup, %4, will serve instead.")
-                  .arg(name, dutyName, date, backup.name())
-            : tr("%1 will be taken off %2 on %3. There's no backup, so the duty will be left for you to fill.")
-                  .arg(name, dutyName, date);
-    } else if (duty.supportMemberId() == request.userId()) {
-        effect = tr("%1 will no longer be the backup for %2 on %3.").arg(name, dutyName, date);
+        effect = tr("%1 will be taken off %2 on %3. The duty will be left for you to fill.")
+                     .arg(name, dutyName, date);
     } else {
         effect = tr("%1 is no longer on %2 on %3, so the schedule won't change.").arg(name, dutyName, date);
     }
@@ -1470,7 +1474,7 @@ void ScheduleTab::approveRequest(int requestId)
         return;
     }
 
-    const Duty after = m_dutyController->dutyById(duty.id());
+    const Duty after = dutyFor(duty.id());
     if (after.id() >= 0 && after.memberId() <= 0
         && MessageDialog::question(this, tr("Approve Absence"),
                tr("Nobody is serving %1 on %2 now. Pick someone for it?").arg(dutyName, date)) == QMessageBox::Yes) {
@@ -1489,11 +1493,11 @@ void ScheduleTab::denyRequest(int requestId)
     if (it == m_pendingRequests.cend()) {
         return;
     }
-    const Duty duty = m_dutyController->dutyById(it->dutyId());
-    const QString name = m_userController->userById(it->userId()).name();
+    const Duty duty = dutyFor(it->dutyId());
+    const QString name = userFor(it->userId()).name();
     const QString question = tr("Deny %1's request to be absent from %2 on %3? They stay on the duty and "
                                 "will see the answer in the app.")
-        .arg(name, m_dutyTypeController->dutyTypeById(duty.dutyTypeId()).name(), formatSunday(duty.serviceDate()));
+        .arg(name, dutyTypeFor(duty.dutyTypeId()).name(), formatSunday(duty.serviceDate()));
     if (MessageDialog::question(this, tr("Deny Absence"), question) != QMessageBox::Yes) {
         return;
     }
@@ -1536,16 +1540,10 @@ void ScheduleTab::rebuildBoard()
     const int scrollPositionX = m_boardShownMonth == m_boardMonth ? m_boardScroll->horizontalScrollBar()->value() : 0;
     m_boardShownMonth = m_boardMonth;
 
-    QHash<int, User> users;
-    for (const User &user : m_userController->allUsers()) {
-        users.insert(user.id(), user);
-    }
-    QHash<int, DutyType> dutyTypes;
-    const QVector<DutyType> allDutyTypes = m_dutyTypeController->allDutyTypes();
-    for (const DutyType &dutyType : allDutyTypes) {
-        dutyTypes.insert(dutyType.id(), dutyType);
-    }
-    const QHash<QDate, QSet<int>> away = m_dutyController->membersAwayBetween(sundays.first(), sundays.last());
+    const QHash<int, User> &users = m_users;
+    const QHash<int, DutyType> &dutyTypes = m_dutyTypes;
+    const QVector<DutyType> &allDutyTypes = m_dutyTypeList;
+    const QHash<QDate, QSet<int>> away = awayInMonth(m_boardMonth);
 
     QVector<BoardDuty> boardDuties;
     QHash<int, int> dutyCounts;
@@ -1553,12 +1551,12 @@ void ScheduleTab::rebuildBoard()
         // Absence requests (Admin only) for this Sunday's duties.
         QHash<int, QVector<NonAvailabilityRequest>> requestsByDuty;
         if (m_isAdmin) {
-            for (const NonAvailabilityRequest &request : m_requestController->listForDate(sunday)) {
+            for (const NonAvailabilityRequest &request : requestsOn(sunday)) {
                 requestsByDuty[request.dutyId()].append(request);
             }
         }
         const QSet<int> awayThatDay = away.value(sunday);
-        for (const Duty &duty : m_dutyController->dutiesForDate(sunday)) {
+        for (const Duty &duty : dutiesOn(sunday)) {
             const DutyType dutyType = dutyTypes.value(duty.dutyTypeId());
             BoardDuty item;
             item.dutyId = duty.id();
@@ -1591,14 +1589,7 @@ void ScheduleTab::rebuildBoard()
                 tagFor(member.id(), &item.memberTag, &item.memberTagToolTip);
                 ++dutyCounts[member.id()];
             }
-            if (users.contains(duty.supportMemberId())) {
-                const User backup = users.value(duty.supportMemberId());
-                item.supportMemberId = backup.id();
-                item.supportMemberName = backup.name();
-                item.supportMemberColor = backup.color();
-                tagFor(backup.id(), &item.supportTag, &item.supportTagToolTip);
-                ++dutyCounts[backup.id()];
-            }
+            item.changed = m_pendingAdds.contains(duty.id()) || m_pendingUpdates.contains(duty.id());
             boardDuties.append(item);
         }
     }
@@ -1612,7 +1603,7 @@ void ScheduleTab::rebuildBoard()
     m_palette->setVisible(editable);
     if (editable) {
         QVector<MemberPalette::Entry> members;
-        for (const User &user : std::as_const(users)) {
+        for (const User &user : m_userList) {
             const int count = dutyCounts.value(user.id());
             members.append({user.id(), user.name(), user.color(),
                             count > 0 ? tr("%n this month", nullptr, count) : tr("Not on yet this month")});
@@ -1636,160 +1627,121 @@ void ScheduleTab::showBoardMonth(int monthsFromShown)
     rebuildBoard();
 }
 
-namespace
-{
-    int slotMember(const Duty &duty, int slot)
-    {
-        return slot == ScheduleDrag::Backup ? duty.supportMemberId() : duty.memberId();
-    }
-
-    void setSlotMember(Duty &duty, int slot, int memberId)
-    {
-        if (slot == ScheduleDrag::Backup) {
-            duty.setSupportMemberId(memberId);
-        } else {
-            duty.setMemberId(memberId);
-        }
-    }
-
-    bool servesAsOwnBackup(const Duty &duty)
-    {
-        return duty.memberId() > 0 && duty.memberId() == duty.supportMemberId();
-    }
-}
-
 void ScheduleTab::boardAddRequested(const QDate &date, int dutyTypeId, int memberId, int fromDutyId, int fromSlot)
 {
+    Q_UNUSED(fromSlot);
     if (!m_isAdmin || !DutyController::isEditableDate(date)) {
         return;
     }
-    const QString title = tr("Assign Duty");
-    const QVector<Duty> duties = m_dutyController->dutiesForDate(date);
+    const QVector<Duty> duties = dutiesOn(date);
     const bool alreadyServing = std::any_of(duties.cbegin(), duties.cend(), [dutyTypeId, memberId](const Duty &duty) {
         return duty.dutyTypeId() == dutyTypeId && duty.memberId() == memberId;
     });
     if (alreadyServing) {
-        MessageDialog::information(this, title, tr("%1 already has %2 on this Sunday.")
-            .arg(m_userController->userById(memberId).name(), m_dutyTypeController->dutyTypeById(dutyTypeId).name()));
+        MessageDialog::information(this, tr("Assign Duty"), tr("%1 already has %2 on this Sunday.")
+            .arg(userFor(memberId).name(), dutyTypeFor(dutyTypeId).name()));
         return;
     }
 
-    Duty source = fromDutyId > 0 ? m_dutyController->dutyById(fromDutyId) : Duty();
-    bool ok = true;
-    if (source.id() > 0 && fromSlot == ScheduleDrag::Serving) {
+    Duty source = fromDutyId > 0 ? dutyFor(fromDutyId) : Duty();
+    if (source.id() > 0 && !DutyController::isEditableDate(source.serviceDate())) {
+        return;
+    }
+    if (source.id() > 0) {
         // Dragged off another duty: the whole duty moves (to this duty and
-        // Sunday), backup and notes with it.
+        // Sunday), notes with it.
         source.setDutyTypeId(dutyTypeId);
         source.setServiceDate(date);
-        ok = m_dutyController->updateDuty(source);
+        stageUpdate(source);
     } else {
         // Fills a duty of this type that has nobody serving, if there is
         // one, rather than adding another.
-        const auto unfilled = std::find_if(duties.cbegin(), duties.cend(), [dutyTypeId, memberId](const Duty &duty) {
-            return duty.dutyTypeId() == dutyTypeId && duty.memberId() <= 0 && duty.supportMemberId() != memberId;
+        const auto unfilled = std::find_if(duties.cbegin(), duties.cend(), [dutyTypeId](const Duty &duty) {
+            return duty.dutyTypeId() == dutyTypeId && duty.memberId() <= 0;
         });
         if (unfilled != duties.cend()) {
             Duty filled = *unfilled;
             filled.setMemberId(memberId);
-            ok = m_dutyController->updateDuty(filled);
+            stageUpdate(filled);
         } else {
             Duty duty;
             duty.setDutyTypeId(dutyTypeId);
             duty.setServiceDate(date);
             duty.setMemberId(memberId);
-            ok = m_dutyController->addDuty(duty);
-        }
-        // Dragged out of a backup slot: they're no longer the backup there.
-        if (ok && source.id() > 0 && fromSlot == ScheduleDrag::Backup) {
-            source.setSupportMemberId(-1);
-            ok = m_dutyController->updateDuty(source);
+            stageAdd(duty);
         }
     }
-    finishBoardChange(ok, title);
+    scheduleEdited();
 }
 
 void ScheduleTab::boardSlotDropRequested(int dutyId, int slot, int memberId, int fromDutyId, int fromSlot)
 {
-    if (!m_isAdmin || (fromDutyId == dutyId && fromSlot == slot)) {
+    Q_UNUSED(slot);
+    Q_UNUSED(fromSlot);
+    if (!m_isAdmin || fromDutyId == dutyId) {
         return;
     }
-    const QString title = tr("Edit Duty");
-    Duty target = m_dutyController->dutyById(dutyId);
-    if (target.id() < 0) {
+    Duty target = dutyFor(dutyId);
+    if (target.id() < 0 || !DutyController::isEditableDate(target.serviceDate())) {
         return;
     }
-    const auto ownBackup = [this, &title](int id) {
-        MessageDialog::information(this, title,
-            tr("%1 can't be their own backup.").arg(m_userController->userById(id).name()));
+    Duty source = fromDutyId > 0 ? dutyFor(fromDutyId) : Duty();
+    if (source.id() > 0 && !DutyController::isEditableDate(source.serviceDate())) {
+        return;
+    }
+
+    // Someone can't have the same duty twice on one Sunday.
+    const auto servesElsewhere = [this](const Duty &on, int member, int skipId) {
+        if (member <= 0) {
+            return false;
+        }
+        const QVector<Duty> duties = dutiesOn(on.serviceDate());
+        return std::any_of(duties.cbegin(), duties.cend(), [&](const Duty &duty) {
+            return duty.id() != on.id() && duty.id() != skipId && duty.dutyTypeId() == on.dutyTypeId()
+                && duty.memberId() == member;
+        });
     };
-
-    // Within one duty: serving and backup trade places.
-    if (fromDutyId == dutyId) {
-        const int serving = target.memberId();
-        target.setMemberId(target.supportMemberId());
-        target.setSupportMemberId(serving);
-        finishBoardChange(m_dutyController->updateDuty(target), title);
+    const QString title = tr("Edit Duty");
+    if (servesElsewhere(target, memberId, source.id())) {
+        MessageDialog::information(this, title, tr("%1 already has %2 on this Sunday.")
+            .arg(userFor(memberId).name(), dutyTypeFor(target.dutyTypeId()).name()));
         return;
     }
 
-    // Whoever was in the slot swaps into the one the member came from (or,
+    // Whoever had the duty swaps into the one the member came from (or,
     // from the members list, just steps aside).
-    const int displaced = slotMember(target, slot);
-    setSlotMember(target, slot, memberId);
-    if (servesAsOwnBackup(target)) {
-        ownBackup(memberId);
+    const int displaced = target.memberId();
+    if (source.id() > 0 && servesElsewhere(source, displaced, target.id())) {
+        MessageDialog::information(this, title, tr("%1 already has %2 on that Sunday.")
+            .arg(userFor(displaced).name(), dutyTypeFor(source.dutyTypeId()).name()));
         return;
     }
-    Duty source = fromDutyId > 0 ? m_dutyController->dutyById(fromDutyId) : Duty();
+    target.setMemberId(memberId);
+    stageUpdate(target);
     if (source.id() > 0) {
-        setSlotMember(source, fromSlot, displaced);
-        if (servesAsOwnBackup(source)) {
-            ownBackup(displaced);
-            return;
+        if (displaced > 0) {
+            source.setMemberId(displaced);
+            stageUpdate(source);
+        } else {
+            // Left with nobody on it, the duty goes.
+            stageRemove(source.id());
         }
     }
-    bool ok = m_dutyController->updateDuty(target);
-    if (ok && source.id() > 0) {
-        // A duty left with nobody at all on it goes.
-        ok = source.memberId() <= 0 && source.supportMemberId() <= 0
-            ? m_dutyController->removeDuty(source.id())
-            : m_dutyController->updateDuty(source);
-    }
-    finishBoardChange(ok, title);
+    scheduleEdited();
 }
 
 void ScheduleTab::boardRemoveRequested(int dutyId, int slot)
 {
+    Q_UNUSED(slot);
     if (!m_isAdmin) {
         return;
     }
-    Duty duty = m_dutyController->dutyById(dutyId);
-    if (duty.id() < 0) {
+    const Duty duty = dutyFor(dutyId);
+    if (duty.id() < 0 || !DutyController::isEditableDate(duty.serviceDate())) {
         return;
     }
-    bool ok = true;
-    if (slot == ScheduleDrag::Backup) {
-        duty.setSupportMemberId(-1);
-        ok = m_dutyController->updateDuty(duty);
-    } else if (duty.supportMemberId() > 0) {
-        // Taking the serving member off: their backup serves instead, as
-        // when an absence is approved.
-        duty.setMemberId(duty.supportMemberId());
-        duty.setSupportMemberId(-1);
-        ok = m_dutyController->updateDuty(duty);
-    } else {
-        ok = m_dutyController->removeDuty(duty.id());
-    }
-    finishBoardChange(ok, tr("Remove Member"));
-}
-
-void ScheduleTab::finishBoardChange(bool ok, const QString &title)
-{
-    if (!ok) {
-        MessageDialog::critical(this, title, m_dutyController->lastError());
-    }
-    populateSundayList();
-    selectSunday(m_selectedDate);
+    stageRemove(duty.id());
+    scheduleEdited();
 }
 
 void ScheduleTab::deleteScheduleClicked()
@@ -1797,26 +1749,30 @@ void ScheduleTab::deleteScheduleClicked()
     if (!m_isAdmin || !selectedSundayEditable() || !m_datesWithDuties.contains(m_selectedDate)) {
         return;
     }
-    const int count = m_dutyController->dutiesForDate(m_selectedDate).size();
-    const QString question = tr("Delete all %1 duties on %2? Any time-off requests members sent for them are "
-                                "deleted too. This can't be undone.")
-        .arg(count).arg(formatSunday(m_selectedDate));
+    const QVector<Duty> duties = dutiesOn(m_selectedDate);
+    const QString question = tr("Delete all %1 duties on %2? Once saved, any time-off requests members sent for "
+                                "them are deleted too.")
+        .arg(duties.size()).arg(formatSunday(m_selectedDate));
     if (MessageDialog::question(this, tr("Delete Schedule"), question) != QMessageBox::Yes) {
         return;
     }
-    if (!m_dutyController->removeSchedule(m_selectedDate, nullptr)) {
-        MessageDialog::critical(this, tr("Delete Schedule"), m_dutyController->lastError());
+    for (const Duty &duty : duties) {
+        stageRemove(duty.id());
     }
     if (m_copiedDate == m_selectedDate) {
         m_copiedDate = QDate();
     }
-    populateSundayList();
-    selectSunday(m_selectedDate);
+    scheduleEdited();
 }
 
 void ScheduleTab::aiFillClicked()
 {
     if (!m_isAdmin) {
+        return;
+    }
+    // The dialog reads the schedule from the database, so it has to see
+    // the edits made here.
+    if (!saveChanges()) {
         return;
     }
     AiFillDialog dialog(m_dutyController, m_dutyTypeController, m_userController, this);
@@ -1825,20 +1781,248 @@ void ScheduleTab::aiFillClicked()
     }
     const QVector<Duty> duties = dialog.duties();
     int added = 0;
-    QString failure;
-    for (Duty duty : duties) {
-        if (m_dutyController->addDuty(duty)) {
+    for (const Duty &duty : duties) {
+        if (DutyController::isEditableDate(duty.serviceDate())) {
+            stageAdd(duty);
             ++added;
-        } else if (failure.isEmpty()) {
-            failure = m_dutyController->lastError();
         }
     }
-    populateSundayList();
+    scheduleEdited();
     selectSunday(duties.isEmpty() ? m_selectedDate : duties.first().serviceDate());
 
-    QString summary = tr("Added %n duty(s) to the schedule.", nullptr, added);
-    if (!failure.isEmpty()) {
-        summary += tr("\n\n%n couldn't be added: %1", nullptr, duties.size() - added).arg(failure);
+    QString summary = tr("Added %n duty(s) to the schedule. Save Changes keeps them; Discard takes them back off.",
+                         nullptr, added);
+    if (added < duties.size()) {
+        summary += tr("\n\n%n couldn't be added: their Sunday has passed.", nullptr, duties.size() - added);
     }
     MessageDialog::information(this, tr("Fill with AI"), summary);
+}
+
+// --- Unsaved edits ---------------------------------------------------------
+
+namespace
+{
+    bool sameDuty(const Duty &a, const Duty &b)
+    {
+        return a.id() == b.id() && a.dutyTypeId() == b.dutyTypeId() && a.serviceDate() == b.serviceDate()
+            && std::max(a.memberId(), -1) == std::max(b.memberId(), -1)
+            && std::max(a.supportMemberId(), -1) == std::max(b.supportMemberId(), -1)
+            && a.notes() == b.notes();
+    }
+}
+
+void ScheduleTab::loadData()
+{
+    m_userList = m_userController->allUsers();
+    m_users.clear();
+    for (const User &user : std::as_const(m_userList)) {
+        m_users.insert(user.id(), user);
+    }
+    m_dutyTypeList = m_dutyTypeController->allDutyTypes();
+    m_dutyTypes.clear();
+    for (const DutyType &dutyType : std::as_const(m_dutyTypeList)) {
+        m_dutyTypes.insert(dutyType.id(), dutyType);
+    }
+    m_savedDuties.clear();
+    for (const Duty &duty : m_dutyController->allDuties()) {
+        m_savedDuties.insert(duty.id(), duty);
+    }
+    m_requestsByDate.clear();
+    m_awayByMonth.clear();
+
+    // Unsaved edits stay on top, except those to duties that someone else
+    // has deleted in the meantime.
+    for (auto it = m_pendingUpdates.begin(); it != m_pendingUpdates.end();) {
+        it = m_savedDuties.contains(it.key()) ? std::next(it) : m_pendingUpdates.erase(it);
+    }
+    for (auto it = m_pendingRemovals.begin(); it != m_pendingRemovals.end();) {
+        it = m_savedDuties.contains(*it) ? std::next(it) : m_pendingRemovals.erase(it);
+    }
+    rebuildWorkingCopy();
+    updateUnsavedState();
+}
+
+void ScheduleTab::rebuildWorkingCopy()
+{
+    m_duties = m_savedDuties;
+    for (int id : std::as_const(m_pendingRemovals)) {
+        m_duties.remove(id);
+    }
+    for (const Duty &duty : std::as_const(m_pendingUpdates)) {
+        m_duties.insert(duty.id(), duty);
+    }
+    for (const Duty &duty : std::as_const(m_pendingAdds)) {
+        m_duties.insert(duty.id(), duty);
+    }
+}
+
+Duty ScheduleTab::dutyFor(int id) const
+{
+    // A duty removed but not yet saved is still found (e.g. for an absence
+    // request filed against it).
+    return m_duties.contains(id) ? m_duties.value(id) : m_savedDuties.value(id);
+}
+
+QVector<Duty> ScheduleTab::dutiesOn(const QDate &date) const
+{
+    QVector<Duty> duties;
+    for (const Duty &duty : m_duties) {
+        if (duty.serviceDate() == date) {
+            duties.append(duty);
+        }
+    }
+    // As DutyController::dutiesForDate orders them.
+    std::sort(duties.begin(), duties.end(), [](const Duty &a, const Duty &b) {
+        return a.dutyTypeId() != b.dutyTypeId() ? a.dutyTypeId() < b.dutyTypeId() : a.id() < b.id();
+    });
+    return duties;
+}
+
+User ScheduleTab::userFor(int id) const
+{
+    return id > 0 ? m_users.value(id) : User();
+}
+
+DutyType ScheduleTab::dutyTypeFor(int id) const
+{
+    return m_dutyTypes.value(id);
+}
+
+QVector<NonAvailabilityRequest> ScheduleTab::requestsOn(const QDate &date) const
+{
+    if (!m_requestsByDate.contains(date)) {
+        m_requestsByDate.insert(date, m_requestController->listForDate(date));
+    }
+    return m_requestsByDate.value(date);
+}
+
+QHash<QDate, QSet<int>> ScheduleTab::awayInMonth(const QDate &month) const
+{
+    if (!m_awayByMonth.contains(month)) {
+        m_awayByMonth.insert(month, m_dutyController->membersAwayBetween(month, month.addMonths(1).addDays(-1)));
+    }
+    return m_awayByMonth.value(month);
+}
+
+void ScheduleTab::stageAdd(Duty duty)
+{
+    duty.setId(m_nextDraftId++);
+    m_pendingAdds.insert(duty.id(), duty);
+    m_duties.insert(duty.id(), duty);
+}
+
+void ScheduleTab::stageUpdate(const Duty &duty)
+{
+    if (duty.id() >= kFirstDraftId) {
+        m_pendingAdds.insert(duty.id(), duty);
+    } else if (sameDuty(duty, m_savedDuties.value(duty.id()))) {
+        // Changed back to how it's saved.
+        m_pendingUpdates.remove(duty.id());
+    } else {
+        m_pendingUpdates.insert(duty.id(), duty);
+    }
+    m_duties.insert(duty.id(), duty);
+}
+
+void ScheduleTab::stageRemove(int id)
+{
+    if (id >= kFirstDraftId) {
+        m_pendingAdds.remove(id);
+    } else {
+        m_pendingUpdates.remove(id);
+        m_pendingRemovals.insert(id);
+    }
+    m_duties.remove(id);
+}
+
+void ScheduleTab::scheduleEdited()
+{
+    populateSundayList();
+    selectSunday(m_selectedDate);
+    updateUnsavedState();
+}
+
+bool ScheduleTab::hasUnsavedChanges() const
+{
+    return !m_pendingAdds.isEmpty() || !m_pendingUpdates.isEmpty() || !m_pendingRemovals.isEmpty();
+}
+
+void ScheduleTab::updateUnsavedState()
+{
+    if (!m_saveButton) {
+        return;
+    }
+    const int count = int(m_pendingAdds.size() + m_pendingUpdates.size() + m_pendingRemovals.size());
+    m_saveButton->setVisible(m_isAdmin);
+    m_discardButton->setVisible(m_isAdmin);
+    m_saveButton->setEnabled(count > 0);
+    m_discardButton->setEnabled(count > 0);
+    m_unsavedLabel->setVisible(m_isAdmin && count > 0);
+    m_unsavedLabel->setText(tr("%n unsaved change(s)", nullptr, count));
+}
+
+bool ScheduleTab::saveChanges()
+{
+    if (!hasUnsavedChanges()) {
+        return true;
+    }
+    QVector<Duty> added = m_pendingAdds.values();
+    // In the order they were made.
+    std::sort(added.begin(), added.end(), [](const Duty &a, const Duty &b) { return a.id() < b.id(); });
+    const QVector<Duty> updated = m_pendingUpdates.values();
+    const QVector<int> removed = m_pendingRemovals.values();
+
+    // Cleared first: a successful save emits dutiesChanged, whose refresh
+    // must not lay these edits over the saved schedule a second time.
+    const QHash<int, Duty> pendingAdds = std::exchange(m_pendingAdds, {});
+    const QHash<int, Duty> pendingUpdates = std::exchange(m_pendingUpdates, {});
+    const QSet<int> pendingRemovals = std::exchange(m_pendingRemovals, {});
+    if (m_dutyController->saveChanges(added, updated, removed)) {
+        updateUnsavedState();
+        return true;
+    }
+
+    m_pendingAdds = pendingAdds;
+    m_pendingUpdates = pendingUpdates;
+    m_pendingRemovals = pendingRemovals;
+    rebuildWorkingCopy();
+    updateUnsavedState();
+    MessageDialog::critical(this, tr("Save Changes"),
+        tr("The schedule changes couldn't be saved:\n%1\n\nThey're still here: try again, or Discard them.")
+            .arg(m_dutyController->lastError()));
+    return false;
+}
+
+void ScheduleTab::discardChanges()
+{
+    if (!hasUnsavedChanges()) {
+        return;
+    }
+    m_pendingAdds.clear();
+    m_pendingUpdates.clear();
+    m_pendingRemovals.clear();
+    rebuildWorkingCopy();
+    scheduleEdited();
+}
+
+void ScheduleTab::discardClicked()
+{
+    if (!hasUnsavedChanges()) {
+        return;
+    }
+    const int count = int(m_pendingAdds.size() + m_pendingUpdates.size() + m_pendingRemovals.size());
+    if (MessageDialog::question(this, tr("Discard Changes"),
+            tr("Undo the %n schedule change(s) made since the last save?", nullptr, count)) != QMessageBox::Yes) {
+        return;
+    }
+    discardChanges();
+}
+
+void ScheduleTab::hideEvent(QHideEvent *event)
+{
+    QWidget::hideEvent(event);
+    // Another page was opened (minimizing the window doesn't count).
+    if (!event->spontaneous()) {
+        saveChanges();
+    }
 }

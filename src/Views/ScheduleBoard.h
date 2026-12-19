@@ -27,31 +27,27 @@ struct BoardDuty
     int dutyTypeId = -1;
     QString dutyTypeName;
     QString dutyTypeIcon;
-    // -1 / empty when nobody is serving or there's no backup.
+    // -1 / empty when nobody is serving.
     int memberId = -1;
     QString memberName;
     QString memberColor;
-    int supportMemberId = -1;
-    QString supportMemberName;
-    QString supportMemberColor;
     QString notes;
-    // A short tag beside a name, e.g. "Marked away" (empty for none), and
-    // what its tooltip says.
+    // A short tag for the member, e.g. "Away" (empty for none), and what
+    // its tooltip says. The card's name turns orange while there's one.
     QString memberTag;
     QString memberTagToolTip;
-    QString supportTag;
-    QString supportTagToolTip;
+    // Edited but not saved yet: the card is outlined.
+    bool changed = false;
 };
 
 // What's being dragged on a board: a member, either from the member
-// palette (fromDutyId -1) or out of one of a duty's two slots.
+// palette (fromDutyId -1) or off a duty's card.
 namespace ScheduleDrag
 {
     enum Slot
     {
         NoSlot = 0,
         Serving = 1,
-        Backup = 2,
     };
 
     struct Payload
@@ -115,18 +111,46 @@ private:
     QPoint m_pressPos;
 };
 
-// Several Sundays' schedules as one grid, like a serving rota sheet: a
-// row per Sunday (under a heading for each month), a column per duty type.
-// Each cell holds who serves that duty that Sunday, with their backup
-// beneath. Used read-only (Reports) and editable (the Schedule tab's
-// board), where whole months can be filled in one place.
+// One person on a ScheduleBoard: a small square card with their badge and
+// first name. Can be dragged when given a payload; with onRemove a "×"
+// shows in its corner while hovered.
+class BoardPersonCard : public QFrame
+{
+    Q_OBJECT
+
+public:
+    BoardPersonCard(const BoardDuty &duty, QWidget *parent = nullptr);
+
+    void setDraggable(const ScheduleDrag::Payload &payload);
+    void setRemovable(const QString &toolTip, std::function<void()> onRemove);
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void enterEvent(QEnterEvent *event) override;
+    void leaveEvent(QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+
+private:
+    QWidget *m_remove = nullptr;
+    bool m_draggable = false;
+    ScheduleDrag::Payload m_payload;
+    QPoint m_pressPos;
+};
+
+// Several Sundays' schedules as a Kanban board: a row per Sunday (under a
+// heading for each month when there are several), a column per duty type,
+// stretched to fit the width. Each cell holds the people serving that
+// duty that Sunday as small square cards that wrap. Used read-only
+// (Reports) and editable (the Schedule tab's board), where whole months can
+// be filled in one place.
 //
 // In an editable row, members can be dragged:
 //  - onto a cell: they take on that duty that Sunday (addRequested);
-//  - onto someone already in a cell, or onto a backup line: they take that
-//    slot; dragged out of another slot, whoever was there swaps into it
-//    (slotDropRequested) -- across Sundays too;
-//  - back onto the member palette, or "×": off the slot (removeRequested).
+//  - onto someone's card: they take that duty; dragged off another card,
+//    whoever was there swaps into it (slotDropRequested) -- across Sundays
+//    too;
+//  - back onto the member palette, or "×": off the duty (removeRequested).
 // The board only reports what was dropped where; the owner decides what
 // that means and rebuilds the board. The signals arrive after the drop
 // has finished, so the board can safely be rebuilt in response.
@@ -157,9 +181,7 @@ private:
     void rebuild();
     bool rowEditable(const QDate &date) const;
     QWidget *buildCell(const QDate &date, int dutyTypeId, const QVector<BoardDuty> &duties, QWidget *parent);
-    QWidget *buildDutyBlock(const BoardDuty &duty, bool editable, QWidget *parent);
-    QWidget *buildServing(const BoardDuty &duty, bool editable, QWidget *parent);
-    QWidget *buildBackup(const BoardDuty &duty, bool editable, QWidget *parent);
+    QWidget *buildCard(const BoardDuty &duty, bool editable, QWidget *parent);
 
     QVBoxLayout *m_layout = nullptr;
     QWidget *m_grid = nullptr;

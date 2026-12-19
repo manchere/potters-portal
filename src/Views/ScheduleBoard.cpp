@@ -26,8 +26,93 @@ namespace
 {
     const QString kMimeType = QStringLiteral("application/x-pottersportal-board-member");
 
-    constexpr int kCellWidth = 190;
-    constexpr int kDateWidth = 130;
+    // Duty columns share the width left after the date column, but never
+    // go narrower than one card and its margins.
+    constexpr int kDateWidth = 64;
+    constexpr int kMinCellWidth = 64;
+    constexpr int kCardSize = 52;
+    constexpr int kCardGap = 4;
+
+    // Lays its widgets out left to right, wrapping onto new lines, so a
+    // cell's cards fill its width and grow down (Qt's flow layout example,
+    // trimmed).
+    class FlowLayout : public QLayout
+    {
+    public:
+        explicit FlowLayout(QWidget *parent, int margin, int spacing)
+            : QLayout(parent), m_spacing(spacing)
+        {
+            setContentsMargins(margin, margin, margin, margin);
+        }
+        ~FlowLayout() override
+        {
+            while (QLayoutItem *item = takeAt(0)) {
+                delete item;
+            }
+        }
+        void addItem(QLayoutItem *item) override { m_items.append(item); }
+        int count() const override { return int(m_items.size()); }
+        QLayoutItem *itemAt(int index) const override { return m_items.value(index); }
+        QLayoutItem *takeAt(int index) override
+        {
+            return index >= 0 && index < m_items.size() ? m_items.takeAt(index) : nullptr;
+        }
+        Qt::Orientations expandingDirections() const override { return {}; }
+        bool hasHeightForWidth() const override { return true; }
+        int heightForWidth(int width) const override { return doLayout(QRect(0, 0, width, 0), true); }
+        void setGeometry(const QRect &rect) override
+        {
+            QLayout::setGeometry(rect);
+            doLayout(rect, false);
+        }
+        QSize sizeHint() const override { return minimumSize(); }
+        QSize minimumSize() const override
+        {
+            QSize size;
+            for (const QLayoutItem *item : m_items) {
+                size = size.expandedTo(item->minimumSize());
+            }
+            const QMargins margins = contentsMargins();
+            return size + QSize(margins.left() + margins.right(), margins.top() + margins.bottom());
+        }
+
+    private:
+        int doLayout(const QRect &rect, bool testOnly) const
+        {
+            const QMargins margins = contentsMargins();
+            const QRect area = rect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom());
+            int x = area.x();
+            int y = area.y();
+            int lineHeight = 0;
+            for (QLayoutItem *item : m_items) {
+                if (item->isEmpty()) {
+                    continue;
+                }
+                const QSize hint = item->sizeHint();
+                if (x + hint.width() > area.right() + 1 && lineHeight > 0) {
+                    x = area.x();
+                    y += lineHeight + m_spacing;
+                    lineHeight = 0;
+                }
+                if (!testOnly) {
+                    item->setGeometry(QRect(QPoint(x, y), hint));
+                }
+                x += hint.width() + m_spacing;
+                lineHeight = std::max(lineHeight, hint.height());
+            }
+            return y + lineHeight - rect.y() + margins.bottom();
+        }
+
+        QList<QLayoutItem *> m_items;
+        int m_spacing;
+    };
+
+    QString firstName(const QString &name)
+    {
+        const QString trimmed = name.trimmed();
+        const qsizetype space = trimmed.indexOf(QLatin1Char(' '));
+        return space > 0 ? trimmed.left(space) : trimmed;
+    }
 
     // Deletes everything in layout. deleteLater, since this can run while
     // a drag that started in one of those widgets is still unwinding.
@@ -131,6 +216,10 @@ void BoardDropZone::setHover(bool hover)
     if (property("dropHover").toBool() != hover) {
         setProperty("dropHover", hover);
         repolish(this);
+        // A card inside is styled by its zone's hover (see Style.cpp).
+        for (QWidget *child : findChildren<QWidget *>(Qt::FindDirectChildrenOnly)) {
+            repolish(child);
+        }
     }
 }
 
@@ -222,6 +311,112 @@ void BoardMemberChip::mouseMoveEvent(QMouseEvent *event)
     drag->exec(Qt::MoveAction);
 }
 
+// --- BoardPersonCard --------------------------------------------------------
+
+BoardPersonCard::BoardPersonCard(const BoardDuty &duty, QWidget *parent)
+    : QFrame(parent)
+{
+    setObjectName(QStringLiteral("boardPersonCard"));
+    setProperty("changed", duty.changed);
+    setFixedSize(kCardSize, kCardSize);
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(2, 5, 2, 3);
+    layout->setSpacing(2);
+    layout->addWidget(MemberBadge::make(duty.memberName, duty.memberColor, 24, this), 0, Qt::AlignHCenter);
+    auto *name = new ElidedLabel(firstName(duty.memberName), this);
+    name->setObjectName(QStringLiteral("boardCardName"));
+    name->setProperty("tagged", !duty.memberTag.isEmpty());
+    name->setAlignment(Qt::AlignCenter);
+    layout->addWidget(name);
+    layout->addStretch();
+
+    QStringList tip{duty.memberName};
+    if (!duty.memberTag.isEmpty()) {
+        tip.append(duty.memberTagToolTip.isEmpty() ? duty.memberTag
+                                                   : QStringLiteral("%1 (%2)").arg(duty.memberTag, duty.memberTagToolTip));
+    }
+    if (!duty.notes.isEmpty()) {
+        tip.append(duty.notes);
+    }
+    if (duty.changed) {
+        tip.append(tr("Not saved yet"));
+    }
+    setToolTip(tip.join(QLatin1Char('\n')));
+    name->setToolTip(toolTip());
+}
+
+void BoardPersonCard::setDraggable(const ScheduleDrag::Payload &payload)
+{
+    m_draggable = true;
+    m_payload = payload;
+    setCursor(Qt::OpenHandCursor);
+}
+
+void BoardPersonCard::setRemovable(const QString &toolTip, std::function<void()> onRemove)
+{
+    auto *remove = new QToolButton(this);
+    remove->setObjectName(QStringLiteral("boardCardRemove"));
+    remove->setText(QStringLiteral("×"));
+    remove->setToolTip(toolTip);
+    remove->setCursor(Qt::PointingHandCursor);
+    remove->setFixedSize(15, 15);
+    remove->hide();
+    connect(remove, &QToolButton::clicked, this, std::move(onRemove));
+    m_remove = remove;
+    m_remove->move(width() - m_remove->width() - 1, 1);
+}
+
+void BoardPersonCard::enterEvent(QEnterEvent *event)
+{
+    if (m_remove) {
+        m_remove->show();
+        m_remove->raise();
+    }
+    QFrame::enterEvent(event);
+}
+
+void BoardPersonCard::leaveEvent(QEvent *event)
+{
+    if (m_remove) {
+        m_remove->hide();
+    }
+    QFrame::leaveEvent(event);
+}
+
+void BoardPersonCard::resizeEvent(QResizeEvent *event)
+{
+    QFrame::resizeEvent(event);
+    if (m_remove) {
+        m_remove->move(width() - m_remove->width() - 1, 1);
+    }
+}
+
+void BoardPersonCard::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton) {
+        m_pressPos = event->position().toPoint();
+    }
+    QFrame::mousePressEvent(event);
+}
+
+void BoardPersonCard::mouseMoveEvent(QMouseEvent *event)
+{
+    if (!m_draggable || !(event->buttons() & Qt::LeftButton)
+        || (event->position().toPoint() - m_pressPos).manhattanLength() < QApplication::startDragDistance()) {
+        QFrame::mouseMoveEvent(event);
+        return;
+    }
+    if (m_remove) {
+        m_remove->hide();
+    }
+    auto *drag = new QDrag(this);
+    drag->setMimeData(ScheduleDrag::encode(m_payload));
+    drag->setPixmap(grab());
+    drag->setHotSpot(m_pressPos);
+    // The drop may rebuild the board this card is on (deleteLater).
+    drag->exec(Qt::MoveAction);
+}
+
 // --- ScheduleBoard ----------------------------------------------------------
 
 ScheduleBoard::ScheduleBoard(QWidget *parent)
@@ -307,23 +502,29 @@ void ScheduleBoard::rebuild()
     grid->setVerticalSpacing(6);
 
     int row = 0;
-    auto *dateHeader = new QLabel(tr("Date (Sunday)"), m_grid);
+    auto *dateHeader = new QLabel(tr("Sunday"), m_grid);
     dateHeader->setObjectName(QStringLiteral("boardColumnTitle"));
     dateHeader->setFixedWidth(kDateWidth);
     grid->addWidget(dateHeader, row, 0);
     for (int c = 0; c < columns.size(); ++c) {
-        auto *header = new ElidedLabel(QStringLiteral("%1  %2").arg(columns[c].icon, columns[c].name), m_grid);
+        auto *header = new ElidedLabel(QStringLiteral("%1  %2").arg(columns[c].icon, columns[c].name).trimmed(), m_grid);
         header->setObjectName(QStringLiteral("boardColumnTitle"));
-        header->setFixedWidth(kCellWidth);
+        header->setMinimumWidth(kMinCellWidth);
+        header->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         grid->addWidget(header, row, c + 1);
+        grid->setColumnStretch(c + 1, 1);
+        grid->setColumnMinimumWidth(c + 1, kMinCellWidth);
     }
     ++row;
 
+    // A heading each time the month changes, when there's more than one.
+    const bool severalMonths = std::any_of(m_dates.cbegin(), m_dates.cend(), [this](const QDate &date) {
+        return date.year() != m_dates.first().year() || date.month() != m_dates.first().month();
+    });
     int month = -1;
     for (const QDate &date : std::as_const(m_dates)) {
-        // A heading each time the month changes, like a rota sheet.
         const int thisMonth = date.year() * 12 + date.month();
-        if (thisMonth != month) {
+        if (severalMonths && thisMonth != month) {
             month = thisMonth;
             auto *heading = new QLabel(QLocale().toString(date, QStringLiteral("MMMM yyyy")), m_grid);
             heading->setObjectName(QStringLiteral("boardMonthTitle"));
@@ -333,7 +534,7 @@ void ScheduleBoard::rebuild()
         auto *dateButton = new QToolButton(m_grid);
         dateButton->setObjectName(QStringLiteral("boardDateButton"));
         dateButton->setProperty("highlighted", date == m_highlightedDate);
-        dateButton->setText(QLocale().toString(date, QStringLiteral("ddd d MMM")));
+        dateButton->setText(QLocale().toString(date, QStringLiteral("d MMM")));
         dateButton->setToolTip(QLocale().toString(date, QStringLiteral("dddd d MMMM yyyy")));
         dateButton->setFixedWidth(kDateWidth);
         dateButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
@@ -354,46 +555,36 @@ void ScheduleBoard::rebuild()
         }
         ++row;
     }
-    grid->setColumnStretch(columns.size() + 1, 1);
     m_layout->insertWidget(1, m_grid);
 }
 
-// One Sunday's duties of one type. In an editable row the whole cell takes
-// drops (to put someone on that duty that Sunday).
+// One Sunday's duties of one type: a card per person, wrapping. In an
+// editable row the whole cell takes drops (to put someone on that duty
+// that Sunday).
 QWidget *ScheduleBoard::buildCell(const QDate &date, int dutyTypeId, const QVector<BoardDuty> &duties, QWidget *parent)
 {
     const bool editable = rowEditable(date) && dutyTypeId > 0;
     auto *cell = new BoardDropZone(parent);
     cell->setObjectName(QStringLiteral("boardCell"));
     cell->setProperty("highlighted", date == m_highlightedDate);
-    cell->setFixedWidth(kCellWidth);
-    auto *layout = new QVBoxLayout(cell);
-    layout->setContentsMargins(4, 4, 4, 4);
-    layout->setSpacing(4);
+    cell->setMinimumWidth(kMinCellWidth);
+    cell->setMinimumHeight(kCardSize + 2 * kCardGap + 2);
+    cell->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto *layout = new FlowLayout(cell, kCardGap, kCardGap);
 
     for (const BoardDuty &duty : duties) {
-        layout->addWidget(buildDutyBlock(duty, editable, cell));
+        layout->addWidget(buildCard(duty, editable, cell));
     }
     if (editable && duties.isEmpty()) {
-        auto *hint = new QLabel(tr("Drop a member here"), cell);
-        hint->setObjectName(QStringLiteral("boardHint"));
-        hint->setAlignment(Qt::AlignCenter);
-        hint->setMinimumHeight(30);
-        layout->addWidget(hint);
-    } else if (!editable && duties.isEmpty()) {
-        auto *none = new QLabel(QStringLiteral("—"), cell);
-        none->setObjectName(QStringLiteral("mutedLabel"));
-        layout->addWidget(none);
+        cell->setToolTip(tr("Drop a member here"));
     }
-    layout->addStretch();
 
     if (editable) {
         // Moving someone who already serves this duty that Sunday onto it
         // changes nothing, so it isn't offered.
         const QVector<BoardDuty> here = duties;
         cell->accepts = [here](const ScheduleDrag::Payload &payload) {
-            return payload.fromSlot != ScheduleDrag::Serving
-                || std::none_of(here.cbegin(), here.cend(),
+            return std::none_of(here.cbegin(), here.cend(),
                                 [&payload](const BoardDuty &duty) { return duty.dutyId == payload.fromDutyId; });
         };
         cell->onDrop = [this, date, dutyTypeId](const ScheduleDrag::Payload &payload) {
@@ -405,114 +596,49 @@ QWidget *ScheduleBoard::buildCell(const QDate &date, int dutyTypeId, const QVect
     return cell;
 }
 
-// Who serves, their backup underneath (always, when editable, as a place to
-// drop one), and any notes.
-QWidget *ScheduleBoard::buildDutyBlock(const BoardDuty &duty, bool editable, QWidget *parent)
-{
-    auto *block = new QWidget(parent);
-    auto *layout = new QVBoxLayout(block);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(2);
-    layout->addWidget(buildServing(duty, editable, block));
-    if (editable || duty.supportMemberId > 0) {
-        layout->addWidget(buildBackup(duty, editable, block));
-    }
-    if (!duty.notes.isEmpty()) {
-        auto *notes = new ElidedLabel(duty.notes, block);
-        notes->setObjectName(QStringLiteral("boardHint"));
-        layout->addWidget(notes);
-    }
-    return block;
-}
-
-QWidget *ScheduleBoard::buildServing(const BoardDuty &duty, bool editable, QWidget *parent)
+// Who serves the duty, as a square card; a duty nobody serves is a dashed
+// card to drop someone on. In an editable row a card takes drops too:
+// whoever lands on it takes the duty.
+QWidget *ScheduleBoard::buildCard(const BoardDuty &duty, bool editable, QWidget *parent)
 {
     const bool filled = duty.memberId > 0 && !duty.memberName.isEmpty();
-    QWidget *content = nullptr;
+    const int dutyId = duty.dutyId;
     BoardDropZone *zone = editable ? new BoardDropZone(parent) : nullptr;
     QWidget *owner = zone ? static_cast<QWidget *>(zone) : parent;
+    QWidget *content = nullptr;
     if (filled) {
-        auto *chip = new BoardMemberChip(duty.memberName, duty.memberColor, owner);
-        chip->setTag(duty.memberTag, duty.memberTagToolTip);
+        auto *card = new BoardPersonCard(duty, owner);
         if (editable) {
-            const int dutyId = duty.dutyId;
-            chip->setDraggable({duty.memberId, dutyId, ScheduleDrag::Serving});
-            chip->setRemovable(duty.supportMemberId > 0
-                    ? tr("Take %1 off this duty; their backup, %2, serves instead").arg(duty.memberName, duty.supportMemberName)
-                    : tr("Take %1 off this duty").arg(duty.memberName),
-                [this, dutyId] {
-                    QTimer::singleShot(0, this, [this, dutyId] { emit removeRequested(dutyId, ScheduleDrag::Serving); });
-                });
-            chip->setToolTip(tr("Drag to another cell or slot to move or swap. Drag back to the members list to take off."));
+            card->setDraggable({duty.memberId, dutyId, ScheduleDrag::Serving});
+            card->setRemovable(tr("Take %1 off this duty").arg(duty.memberName), [this, dutyId] {
+                QTimer::singleShot(0, this, [this, dutyId] { emit removeRequested(dutyId, ScheduleDrag::Serving); });
+            });
         }
-        content = chip;
+        content = card;
     } else {
-        // Left blank; the empty label keeps the slot's height to drop on.
-        auto *nobody = new QLabel(owner);
-        nobody->setObjectName(QStringLiteral("dutyUnfilled"));
-        content = nobody;
+        auto *empty = new QLabel(editable ? QStringLiteral("+") : QString(), owner);
+        empty->setObjectName(QStringLiteral("boardEmptyCard"));
+        empty->setProperty("changed", duty.changed);
+        empty->setAlignment(Qt::AlignCenter);
+        empty->setFixedSize(kCardSize, kCardSize);
+        empty->setToolTip(duty.notes.isEmpty() ? tr("Nobody on this duty yet") : duty.notes);
+        content = empty;
     }
     if (!zone) {
         return content;
     }
-    zone->setObjectName(QStringLiteral("boardSlot"));
+    zone->setObjectName(QStringLiteral("boardCardSlot"));
+    zone->setFixedSize(kCardSize, kCardSize);
     auto *zoneLayout = new QVBoxLayout(zone);
     zoneLayout->setContentsMargins(0, 0, 0, 0);
     zoneLayout->addWidget(content);
-    const int dutyId = duty.dutyId;
     const int memberId = duty.memberId;
     zone->accepts = [dutyId, memberId](const ScheduleDrag::Payload &payload) {
-        return !(payload.fromDutyId == dutyId && payload.fromSlot == ScheduleDrag::Serving) && payload.memberId != memberId;
+        return payload.fromDutyId != dutyId && payload.memberId != memberId;
     };
     zone->onDrop = [this, dutyId](const ScheduleDrag::Payload &payload) {
         QTimer::singleShot(0, this, [this, dutyId, payload] {
             emit slotDropRequested(dutyId, ScheduleDrag::Serving, payload.memberId, payload.fromDutyId, payload.fromSlot);
-        });
-    };
-    return zone;
-}
-
-// The backup as a small chip under who serves (no caption -- the smaller
-// chip is what sets it apart; hovering says "Backup") -- or, when
-// editable and there's none, a dashed line to drop one on.
-QWidget *ScheduleBoard::buildBackup(const BoardDuty &duty, bool editable, QWidget *parent)
-{
-    const bool filled = duty.supportMemberId > 0 && !duty.supportMemberName.isEmpty();
-    BoardDropZone *zone = editable ? new BoardDropZone(parent) : nullptr;
-    QWidget *line = zone ? static_cast<QWidget *>(zone) : new QWidget(parent);
-    auto *layout = new QHBoxLayout(line);
-    layout->setContentsMargins(4, 0, 0, 0);
-    layout->setSpacing(4);
-    line->setToolTip(tr("Backup"));
-    if (filled) {
-        auto *chip = new BoardMemberChip(duty.supportMemberName, duty.supportMemberColor, line, 18);
-        chip->setObjectName(QStringLiteral("boardChipSmall"));
-        chip->setTag(duty.supportTag, duty.supportTagToolTip);
-        if (editable) {
-            const int dutyId = duty.dutyId;
-            chip->setDraggable({duty.supportMemberId, dutyId, ScheduleDrag::Backup});
-            chip->setRemovable(tr("Remove %1 as backup").arg(duty.supportMemberName), [this, dutyId] {
-                QTimer::singleShot(0, this, [this, dutyId] { emit removeRequested(dutyId, ScheduleDrag::Backup); });
-            });
-        }
-        layout->addWidget(chip, 1);
-    } else {
-        auto *hint = new QLabel(editable ? tr("drop a backup here") : QStringLiteral("—"), line);
-        hint->setObjectName(QStringLiteral("boardHint"));
-        layout->addWidget(hint, 1);
-    }
-    if (!zone) {
-        return line;
-    }
-    zone->setObjectName(filled ? QStringLiteral("boardSlot") : QStringLiteral("boardEmptySlot"));
-    const int dutyId = duty.dutyId;
-    const int memberId = duty.supportMemberId;
-    zone->accepts = [dutyId, memberId](const ScheduleDrag::Payload &payload) {
-        return !(payload.fromDutyId == dutyId && payload.fromSlot == ScheduleDrag::Backup) && payload.memberId != memberId;
-    };
-    zone->onDrop = [this, dutyId](const ScheduleDrag::Payload &payload) {
-        QTimer::singleShot(0, this, [this, dutyId, payload] {
-            emit slotDropRequested(dutyId, ScheduleDrag::Backup, payload.memberId, payload.fromDutyId, payload.fromSlot);
         });
     };
     return zone;

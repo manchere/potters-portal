@@ -190,16 +190,12 @@ void AiFillDialog::suggestClicked()
             if (proposal.date != date) {
                 continue;
             }
-            QString text = tr("%1: %2").arg(dutyName(proposal.dutyTypeId), names.value(proposal.memberId));
-            if (proposal.supportMemberId > 0) {
-                text += QStringLiteral("  ·  ") + names.value(proposal.supportMemberId);
-            }
+            const QString text = tr("%1: %2").arg(dutyName(proposal.dutyTypeId), names.value(proposal.memberId));
             auto *item = new QListWidgetItem(text, m_proposalList);
             item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
             item->setCheckState(Qt::Checked);
             item->setData(kProposalRole, m_proposals.size());
-            m_proposals.append(Duty(-1, proposal.dutyTypeId, proposal.date, proposal.memberId,
-                                    proposal.supportMemberId, QString()));
+            m_proposals.append(Duty(-1, proposal.dutyTypeId, proposal.date, proposal.memberId, -1, QString()));
         }
         for (const AiSchedule::Slot &slot : result.unfilled) {
             if (slot.date == date) {

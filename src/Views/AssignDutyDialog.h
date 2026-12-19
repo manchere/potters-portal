@@ -17,8 +17,8 @@ class DutyTypeController;
 // selected on the Schedule tab -- reached via the "Assign Duty" button there
 // rather than a separate tab (SCHEDULING_FUNCTIONAL_REQUIREMENTS.md FR-6,
 // FR-7). Mirrors CategoryEditDialog: pass an existing Duty to edit,
-// or a default-constructed Duty() (id() < 0) for "new". There's no backup
-// field: an edited duty keeps the backup it has (set on the month board).
+// or a default-constructed Duty() (id() < 0) for "new". Backups are no
+// longer used; an old duty's stored backup is left as it is.
 // The Duty and Member fields are text fields that suggest as you type; the
 // Duty suggestions come from DutyTypeController (admin-manageable duty
 // types), not a fixed list.

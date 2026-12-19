@@ -110,19 +110,18 @@ namespace
             .arg(c.warnBg, c.warn, esc(text));
     }
 
-    // Who did what: one row per duty -- duty, who served, backup, notes.
+    // Who did what: one row per duty -- duty, who served, notes.
     // Columns take fixed shares of the width rather than sizing to their
     // content, so they line up across rows and from one Sunday's table to
     // the next.
     QString lineupTable(const QVector<ScheduleReportRow> &rows, const ReportColors &c)
     {
         QString html = QStringLiteral("<table width='100%' cellspacing='0'>"
-                                      "<tr><th class='cell' width='26%' align='left'>%1</th>"
-                                      "<th class='cell' width='30%' align='left'>%2</th>"
-                                      "<th class='cell' width='20%' align='left'>%3</th>"
-                                      "<th class='cell' width='24%' align='left'>%4</th></tr>")
+                                      "<tr><th class='cell' width='30%' align='left'>%1</th>"
+                                      "<th class='cell' width='36%' align='left'>%2</th>"
+                                      "<th class='cell' width='34%' align='left'>%3</th></tr>")
             .arg(QCoreApplication::translate("ReportsView", "Duty"), QCoreApplication::translate("ReportsView", "Serving"),
-                 QCoreApplication::translate("ReportsView", "Backup"), QCoreApplication::translate("ReportsView", "Notes"));
+                 QCoreApplication::translate("ReportsView", "Notes"));
         for (const ScheduleReportRow &row : rows) {
             QString servingCell;
             if (row.memberId > 0) {
@@ -132,13 +131,10 @@ namespace
                     servingCell += tag(note, c);
                 }
             }
-            const QString backupCell = row.supportMemberId > 0
-                ? esc(row.supportMemberName)
-                : QStringLiteral("<span style='color:%1;'>&mdash;</span>").arg(c.muted);
-            html += QStringLiteral("<tr><td class='cell' width='26%'><span>%1</span>&nbsp; <b>%2</b></td>"
-                                   "<td class='cell' width='30%'>%3</td><td class='cell' width='20%'>%4</td>"
-                                   "<td class='cell' width='24%'><span style='color:%5;'>%6</span></td></tr>")
-                .arg(esc(row.dutyTypeIcon), esc(row.dutyTypeName), servingCell, backupCell, c.muted, esc(row.notes));
+            html += QStringLiteral("<tr><td class='cell' width='30%'><span>%1</span>&nbsp; <b>%2</b></td>"
+                                   "<td class='cell' width='36%'>%3</td>"
+                                   "<td class='cell' width='34%'><span style='color:%4;'>%5</span></td></tr>")
+                .arg(esc(row.dutyTypeIcon), esc(row.dutyTypeName), servingCell, c.muted, esc(row.notes));
         }
         return html + QStringLiteral("</table>");
     }
@@ -583,12 +579,11 @@ void ReportsView::saveClicked()
     if (path.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive) || selectedFilter.contains(QLatin1String("csv"))) {
         // One row per duty, whichever view is showing, so the file
         // works as-is in a spreadsheet.
-        out << "Date,Duty,Serving,Backup,Notes,Availability\n";
+        out << "Date,Duty,Serving,Notes,Availability\n";
         for (const ScheduleReportRow &row : visibleRows()) {
             out << csvField(row.serviceDate.toString(QStringLiteral("dd/MM/yyyy"))) << ','
                 << csvField(row.dutyTypeName) << ','
                 << csvField(row.memberName.isEmpty() ? tr("Unfilled") : row.memberName) << ','
-                << csvField(row.supportMemberName) << ','
                 << csvField(row.notes) << ','
                 << csvField(availabilityNote(row)) << '\n';
         }
@@ -649,9 +644,6 @@ void ReportsView::rebuildBoards()
         duty.memberId = row.memberId;
         duty.memberName = row.memberName;
         duty.memberColor = colors.value(row.memberId);
-        duty.supportMemberId = row.supportMemberId;
-        duty.supportMemberName = row.supportMemberName;
-        duty.supportMemberColor = colors.value(row.supportMemberId);
         duty.notes = row.notes;
         duty.memberTag = availabilityNote(row);
         duty.serviceDate = row.serviceDate;

@@ -57,6 +57,8 @@ public:
 
 protected:
     void changeEvent(QEvent *event) override;
+    // Saves unsaved Schedule edits first; asks before losing them.
+    void closeEvent(QCloseEvent *event) override;
 
 private slots:
     void toggleMaximizeRestore();

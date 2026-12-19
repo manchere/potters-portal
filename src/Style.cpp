@@ -635,6 +635,50 @@ QToolButton#boardChipRemove {
 QToolButton#boardChipRemove:hover {
     color: {{error}};
 }
+/* Kanban person cards: small squares, badge over first name. An orange
+   name means a tag (e.g. away); an outline means not saved yet. */
+QFrame#boardPersonCard {
+    background: {{surfaceAlt}};
+    border: 1px solid {{border}};
+    border-radius: 8px;
+}
+QFrame#boardPersonCard[changed="true"], QLabel#boardEmptyCard[changed="true"] {
+    border: 2px solid {{focus}};
+}
+QLabel#boardCardName {
+    color: {{strongText}};
+    font-size: 8pt;
+    font-weight: 600;
+}
+QLabel#boardCardName[tagged="true"] {
+    color: {{accentText}};
+}
+QLabel#boardEmptyCard {
+    border: 1px dashed {{dashedBorder}};
+    border-radius: 8px;
+    color: {{faintText}};
+    font-size: 14pt;
+}
+QFrame#boardCardSlot {
+    border: none;
+    border-radius: 8px;
+}
+QFrame#boardCardSlot[dropHover="true"] QFrame#boardPersonCard,
+QFrame#boardCardSlot[dropHover="true"] QLabel#boardEmptyCard {
+    border: 2px solid {{focus}};
+    background: {{selection}};
+}
+QToolButton#boardCardRemove {
+    background: {{surface}};
+    border: 1px solid {{border}};
+    border-radius: 8px;
+    color: {{faintText}};
+    font-size: 9pt;
+    padding: 0px;
+}
+QToolButton#boardCardRemove:hover {
+    color: {{error}};
+}
 QFrame#boardPalette {
     background: {{surfaceAlt}};
     border: 1px solid {{border}};

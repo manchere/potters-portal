@@ -68,7 +68,7 @@ QVector<Duty> DutyController::dutiesForMember(int userId) const
     QSqlQuery query;
     query.prepare(QStringLiteral(
         "SELECT %1 FROM duties "
-        "WHERE (member_id = :user_id OR support_member_id = :user_id) AND service_date >= CURRENT_DATE "
+        "WHERE member_id = :user_id AND service_date >= CURRENT_DATE "
         "ORDER BY service_date").arg(kSelectColumns));
     query.bindValue(QStringLiteral(":user_id"), userId);
     if (!query.exec()) {
@@ -88,7 +88,7 @@ QVector<Duty> DutyController::allDutiesForMember(int userId) const
     QSqlQuery query;
     query.prepare(QStringLiteral(
         "SELECT %1 FROM duties "
-        "WHERE member_id = :user_id OR support_member_id = :user_id "
+        "WHERE member_id = :user_id "
         "ORDER BY service_date DESC").arg(kSelectColumns));
     query.bindValue(QStringLiteral(":user_id"), userId);
     if (!query.exec()) {
@@ -210,7 +210,7 @@ QStringList DutyController::membersMarkedUnavailable(const QDate &date) const
     QSqlQuery query;
     query.prepare(QStringLiteral(
         "SELECT DISTINCT u.name FROM duties a "
-        "JOIN users u ON u.id = a.member_id OR u.id = a.support_member_id "
+        "JOIN users u ON u.id = a.member_id "
         "JOIN availability_marks m ON m.user_id = u.id AND m.date = a.service_date "
         "WHERE a.service_date = :service_date ORDER BY u.name"));
     query.bindValue(QStringLiteral(":service_date"), date);
@@ -348,6 +348,117 @@ bool DutyController::copySchedule(
     return true;
 }
 
+namespace
+{
+    // The ids are ints, so they can go into the SQL directly.
+    QString joinIds(const QVector<int> &ids)
+    {
+        QStringList parts;
+        for (int id : ids) {
+            parts.append(QString::number(id));
+        }
+        return parts.join(QLatin1Char(','));
+    }
+
+    void bindDuty(QSqlQuery &query, const Duty &duty)
+    {
+        query.bindValue(QStringLiteral(":duty_type_id"), duty.dutyTypeId());
+        query.bindValue(QStringLiteral(":service_date"), duty.serviceDate());
+        query.bindValue(QStringLiteral(":member_id"),
+            duty.memberId() > 0 ? QVariant(duty.memberId()) : QVariant());
+        query.bindValue(QStringLiteral(":support_member_id"),
+            duty.supportMemberId() > 0 ? QVariant(duty.supportMemberId()) : QVariant());
+        query.bindValue(QStringLiteral(":notes"), duty.notes());
+    }
+}
+
+bool DutyController::saveChanges(QVector<Duty> &added, const QVector<Duty> &updated, const QVector<int> &removedIds)
+{
+    if (added.isEmpty() && updated.isEmpty() && removedIds.isEmpty()) {
+        return true;
+    }
+    for (const QVector<Duty> *duties : {static_cast<const QVector<Duty> *>(&added), &updated}) {
+        for (const Duty &duty : *duties) {
+            if (!isEditableDate(duty.serviceDate())) {
+                m_lastError = tr(kPastScheduleError);
+                return false;
+            }
+        }
+    }
+
+    Database::ensureConnected();
+    QSqlDatabase db = QSqlDatabase::database();
+    if (!db.transaction()) {
+        m_lastError = db.lastError().text();
+        return false;
+    }
+    auto fail = [this, &db](const QSqlQuery &query) {
+        m_lastError = query.lastError().text();
+        db.rollback();
+        return false;
+    };
+
+    // The Sundays the changed duties are on now mustn't have passed either.
+    QVector<int> existingIds = removedIds;
+    for (const Duty &duty : updated) {
+        existingIds.append(duty.id());
+    }
+    if (!existingIds.isEmpty()) {
+        QSqlQuery past;
+        past.prepare(QStringLiteral("SELECT COUNT(*) FROM duties WHERE id IN (%1) AND service_date < :today")
+                         .arg(joinIds(existingIds)));
+        past.bindValue(QStringLiteral(":today"), QDate::currentDate());
+        if (!past.exec() || !past.next()) {
+            return fail(past);
+        }
+        if (past.value(0).toInt() > 0) {
+            db.rollback();
+            m_lastError = tr(kPastScheduleError);
+            return false;
+        }
+    }
+
+    if (!removedIds.isEmpty()) {
+        QSqlQuery remove;
+        remove.prepare(QStringLiteral("DELETE FROM duties WHERE id IN (%1)").arg(joinIds(removedIds)));
+        if (!remove.exec()) {
+            return fail(remove);
+        }
+    }
+
+    QSqlQuery update;
+    update.prepare(QStringLiteral(
+        "UPDATE duties SET duty_type_id = :duty_type_id, service_date = :service_date, member_id = :member_id, "
+        "support_member_id = :support_member_id, notes = :notes, updated_at = now() WHERE id = :id"));
+    for (const Duty &duty : updated) {
+        bindDuty(update, duty);
+        update.bindValue(QStringLiteral(":id"), duty.id());
+        if (!update.exec()) {
+            return fail(update);
+        }
+    }
+
+    QSqlQuery insert;
+    insert.prepare(QStringLiteral(
+        "INSERT INTO duties (duty_type_id, service_date, member_id, support_member_id, notes) "
+        "VALUES (:duty_type_id, :service_date, :member_id, :support_member_id, :notes) RETURNING id"));
+    for (Duty &duty : added) {
+        bindDuty(insert, duty);
+        if (!insert.exec() || !insert.next()) {
+            return fail(insert);
+        }
+        duty.setId(insert.value(0).toInt());
+    }
+
+    if (!db.commit()) {
+        m_lastError = db.lastError().text();
+        db.rollback();
+        return false;
+    }
+    emit dutiesChanged();
+    return true;
+}
+
 QVector<ScheduleReportRow> DutyController::scheduleReport(const QDate &fromDate, const QDate &toDate,
                                                          const QVector<int> &memberIds,
                                                          const QVector<int> &dutyTypeIds,
@@ -379,12 +490,11 @@ QVector<ScheduleReportRow> DutyController::scheduleReport(const QDate &fromDate,
     if (!memberIds.isEmpty() || !teamIds.isEmpty()) {
         QStringList people;
         if (!memberIds.isEmpty()) {
-            people.append(QStringLiteral("a.member_id IN (%1) OR a.support_member_id IN (%1)").arg(idList(memberIds)));
+            people.append(QStringLiteral("a.member_id IN (%1)").arg(idList(memberIds)));
         }
         if (!teamIds.isEmpty()) {
             people.append(QStringLiteral(
-                "a.member_id IN (SELECT id FROM users WHERE team_id IN (%1)) "
-                "OR a.support_member_id IN (SELECT id FROM users WHERE team_id IN (%1))").arg(idList(teamIds)));
+                "a.member_id IN (SELECT id FROM users WHERE team_id IN (%1))").arg(idList(teamIds)));
         }
         sql += QStringLiteral("AND (%1) ").arg(people.join(QStringLiteral(" OR ")));
     }

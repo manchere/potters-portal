@@ -74,13 +74,11 @@ MemberStatsDialog::MemberStatsDialog(
     });
     auto *list = new QListWidget(this);
     for (const Duty &duty : sorted) {
-        const bool isSupportOnly = duty.memberId() != user.id() && duty.supportMemberId() == user.id();
         const DutyType dutyType = dutyTypeController->dutyTypeById(duty.dutyTypeId());
-        const QString label = QStringLiteral("%1   %2 %3%4")
+        const QString label = QStringLiteral("%1   %2 %3")
             .arg(QLocale().toString(duty.serviceDate(), QStringLiteral("dd/MM/yyyy")))
             .arg(dutyType.icon())
-            .arg(dutyType.name())
-            .arg(isSupportOnly ? tr("  (support)") : QString());
+            .arg(dutyType.name());
         new QListWidgetItem(label, list);
     }
     auto *listBox = new QGroupBox(tr("All Duties"), this);

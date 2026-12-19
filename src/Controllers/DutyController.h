@@ -22,12 +22,11 @@ public:
     QVector<Duty> allDuties() const;
     Duty dutyById(int id) const;
 
-    // Duties where userId is either the primary or support member,
-    // from today onward, soonest first (FR-2.1's "upcoming Sundays").
+    // Duties userId serves, from today onward, soonest first (FR-2.1's "upcoming Sundays").
     QVector<Duty> dutiesForMember(int userId) const;
 
-    // Every duty (past and upcoming) where userId is either the
-    // primary or support member, most recent first -- used by the desktop
+    // Every duty (past and upcoming) userId serves, most recent first --
+    // used by the desktop
     // Member stats modal, unlike dutiesForMember() which is
     // upcoming-only for the mobile "my duties" API.
     QVector<Duty> allDutiesForMember(int userId) const;
@@ -84,6 +83,13 @@ public slots:
     // when toDate already has the same duty type for the same member. copied
     // and skipped (either may be null) report what happened.
     bool copySchedule(const QDate &fromDate, const QDate &toDate, bool replaceExisting, int *copied, int *skipped);
+
+    // Saves a batch of schedule edits made on the Schedule tab in one
+    // transaction: removes removedIds (with any non-availability requests
+    // filed against them, via ON DELETE CASCADE), writes updated, inserts
+    // added (their new ids are written back). Nothing is saved if any of it
+    // would change a past Sunday. Emits dutiesChanged once, not per duty.
+    bool saveChanges(QVector<Duty> &added, const QVector<Duty> &updated, const QVector<int> &removedIds);
 
 signals:
     void dutiesChanged();
