@@ -13,6 +13,7 @@
 #include <QUrlQuery>
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 
 #include "Auth/PasswordAuth.h"
@@ -26,6 +27,7 @@
 #include "Controllers/NonAvailabilityRequestController.h"
 #include "Controllers/SessionController.h"
 #include "Controllers/SongController.h"
+#include "Controllers/SundayRecordController.h"
 #include "Controllers/TagController.h"
 #include "Controllers/UserController.h"
 #include "Database/Database.h"
@@ -125,6 +127,7 @@ int main(int argc, char **argv)
     AccessController accessController;
     SongController songController;
     FeedbackController feedbackController;
+    SundayRecordController sundayRecordController;
     QNetworkAccessManager networkManager;
 
     QHttpServer server;
@@ -595,7 +598,7 @@ int main(int argc, char **argv)
     // What the signed-in member may do, per section, so the app shows only
     // the screens and buttons they can use. The routes check again anyway.
     server.route("/api/access/me", QHttpServerRequest::Method::Get,
-                 [&sessionController, &userController, &accessController](const QHttpServerRequest &request) {
+                 [&sessionController, &userController, &accessController, &sundayRecordController](const QHttpServerRequest &request) {
         User currentUser;
         if (!requireAuth(request, sessionController, userController, currentUser)) {
             return errorResponse(QStringLiteral("authentication required"), StatusCode::Unauthorized);
@@ -608,6 +611,7 @@ int main(int argc, char **argv)
         return QHttpServerResponse(QJsonObject{
             {QStringLiteral("is_admin"), currentUser.isAdmin()},
             {QStringLiteral("can_manage_schedule"), currentUser.isAdmin()},
+            {QStringLiteral("can_record_sundays"), sundayRecordController.canRecord(currentUser)},
             {QStringLiteral("sections"), sections},
         });
     });
@@ -799,6 +803,114 @@ int main(int argc, char **argv)
             rows.append(Json::reportRowToJson(row));
         }
         return QHttpServerResponse(rows);
+    });
+
+    // --- Sunday attendance and offering ----------------------------------------
+    // Ushers (the Ushering team) and Admins only -- reading too, since it
+    // holds the offering figures.
+    const auto sundayRecordToJson = [](const SundayRecord &record) {
+        return QJsonObject{
+            {QStringLiteral("service_date"), record.serviceDate.toString(Qt::ISODate)},
+            {QStringLiteral("attendance"), record.attendance},
+            {QStringLiteral("offering_cents"), record.hasOffering() ? QJsonValue(record.offeringCents) : QJsonValue()},
+            {QStringLiteral("notes"), record.notes},
+            {QStringLiteral("recorded_by_name"), record.recordedByName.isEmpty() ? QJsonValue() : QJsonValue(record.recordedByName)},
+            {QStringLiteral("updated_at"), record.updatedAt.isValid() ? QJsonValue(record.updatedAt.toUTC().toString(Qt::ISODate)) : QJsonValue()},
+        };
+    };
+    const auto deniedUnlessUsher = [&sessionController, &userController, &sundayRecordController](
+                                       const QHttpServerRequest &request, User &outUser) -> std::optional<QHttpServerResponse> {
+        if (!requireAuth(request, sessionController, userController, outUser)) {
+            return errorResponse(QStringLiteral("authentication required"), StatusCode::Unauthorized);
+        }
+        if (!sundayRecordController.canRecord(outUser)) {
+            return errorResponse(QStringLiteral("only the Ushering team or an Admin can do this"), StatusCode::Forbidden);
+        }
+        return std::nullopt;
+    };
+
+    // ?from=YYYY-MM-DD&to=YYYY-MM-DD (default: the last 12 weeks); latest first.
+    server.route("/api/sunday-records", QHttpServerRequest::Method::Get,
+                 [&sundayRecordController, deniedUnlessUsher, sundayRecordToJson](const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = deniedUnlessUsher(request, currentUser)) {
+            return std::move(*error);
+        }
+        const QUrlQuery query(request.url());
+        QDate to = QDate::fromString(query.queryItemValue(QStringLiteral("to")), Qt::ISODate);
+        QDate from = QDate::fromString(query.queryItemValue(QStringLiteral("from")), Qt::ISODate);
+        if (!to.isValid()) {
+            to = QDate::currentDate();
+        }
+        if (!from.isValid()) {
+            from = to.addDays(-7 * 12);
+        }
+        if (from > to) {
+            std::swap(from, to);
+        }
+        QJsonArray records;
+        for (const SundayRecord &record : sundayRecordController.recordsBetween(from, to)) {
+            records.append(sundayRecordToJson(record));
+        }
+        return QHttpServerResponse(records);
+    });
+
+    // The record for one Sunday, or null when nobody has entered it yet.
+    server.route("/api/sunday-records/<arg>", QHttpServerRequest::Method::Get,
+                 [&sundayRecordController, deniedUnlessUsher, sundayRecordToJson](const QString &dateStr, const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = deniedUnlessUsher(request, currentUser)) {
+            return std::move(*error);
+        }
+        const QDate date = QDate::fromString(dateStr, Qt::ISODate);
+        if (!date.isValid()) {
+            return errorResponse(QStringLiteral("invalid date"), StatusCode::BadRequest);
+        }
+        const SundayRecord record = sundayRecordController.recordFor(date);
+        return QHttpServerResponse(QJsonObject{
+            {QStringLiteral("service_date"), date.toString(Qt::ISODate)},
+            {QStringLiteral("recordable"), SundayRecordController::isRecordableDate(date)},
+            {QStringLiteral("record"), record.exists() ? QJsonValue(sundayRecordToJson(record)) : QJsonValue()},
+        });
+    });
+
+    // Body: {attendance, offering_cents (or null), notes}.
+    server.route("/api/sunday-records/<arg>", QHttpServerRequest::Method::Put,
+                 [&sundayRecordController, deniedUnlessUsher, sundayRecordToJson](const QString &dateStr, const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = deniedUnlessUsher(request, currentUser)) {
+            return std::move(*error);
+        }
+        const QDate date = QDate::fromString(dateStr, Qt::ISODate);
+        if (!SundayRecordController::isRecordableDate(date)) {
+            return errorResponse(QStringLiteral("only a Sunday that has come can be recorded"), StatusCode::BadRequest);
+        }
+        const QJsonDocument doc = QJsonDocument::fromJson(request.body());
+        if (!doc.isObject()) {
+            return errorResponse(QStringLiteral("expected a JSON object"), StatusCode::BadRequest);
+        }
+        const QJsonObject body = doc.object();
+        SundayRecord record;
+        record.serviceDate = date;
+        record.attendance = body.value(QStringLiteral("attendance")).toInt(-1);
+        if (record.attendance < 0) {
+            return errorResponse(QStringLiteral("attendance must be a whole number, 0 or more"),
+                                 StatusCode::BadRequest);
+        }
+        const QJsonValue offering = body.value(QStringLiteral("offering_cents"));
+        if (!offering.isNull() && !offering.isUndefined()) {
+            const double cents = offering.toDouble(-1);
+            if (cents < 0 || cents != std::floor(cents)) {
+                return errorResponse(QStringLiteral("offering_cents must be a whole number of cents, 0 or more"),
+                                     StatusCode::BadRequest);
+            }
+            record.offeringCents = static_cast<qint64>(cents);
+        }
+        record.notes = body.value(QStringLiteral("notes")).toString().trimmed();
+        if (!sundayRecordController.save(record, currentUser.id())) {
+            return errorResponse(sundayRecordController.lastError(), StatusCode::InternalServerError);
+        }
+        return QHttpServerResponse(sundayRecordToJson(sundayRecordController.recordFor(date)));
     });
 
     // --- Songs ---------------------------------------------------------------

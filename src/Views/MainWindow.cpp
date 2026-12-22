@@ -21,6 +21,7 @@
 #include "ReportsView.h"
 #include "SettingsView.h"
 #include "SongsView.h"
+#include "AttendanceView.h"
 #include "FeedbackView.h"
 #include "Sidebar.h"
 #include "TitleBar.h"
@@ -29,6 +30,10 @@
 #include "MessageDialog.h"
 
 namespace {
+
+// Sidebar / stack pages: Schedule, Attendance, then one per Section.
+constexpr int kAttendancePage = 1;
+constexpr int kFirstSectionPage = 2;
 
 constexpr int kResizeMargin = 6;
 
@@ -127,6 +132,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_feedbackView = new FeedbackView(&m_feedbackController, &m_userController, this);
     m_reportsView = new ReportsView(&m_dutyController, &m_userController, &m_dutyTypeController, &m_teamController, this);
     m_settingsView = new SettingsView(this);
+    m_attendanceView = new AttendanceView(&m_sundayRecordController, this);
     m_settingsView->setCurrentTheme(currentTheme());
     m_settingsView->setCurrentLanguage(savedLanguage());
 
@@ -140,6 +146,7 @@ MainWindow::MainWindow(QWidget *parent)
     // match the stack's.
     m_sidebar = new Sidebar(frame);
     m_sidebar->addPage(QStringLiteral("📅"), tr("Schedule")); // 📅
+    m_sidebar->addPage(QStringLiteral("🙋"), tr("Attendance"));
     m_sidebar->addPage(QStringLiteral("📊"), tr("Reports"));  // 📊
     m_sidebar->addPage(QStringLiteral("🎵"), tr("Songs"));    // 🎵
     m_sidebar->addPage(QStringLiteral("📦"), tr("Inventory"));    // 📦
@@ -149,6 +156,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_stack = new QStackedWidget(frame);
     m_stack->addWidget(m_scheduleTab);
+    m_stack->addWidget(m_attendanceView);
     m_stack->addWidget(m_reportsView);
     m_stack->addWidget(m_songsView);
     m_stack->addWidget(m_itemListView);
@@ -260,6 +268,9 @@ void MainWindow::remoteTablesChanged(const QSet<QString> &tables)
     if (tables.contains(QStringLiteral("feedback"))) {
         m_feedbackView->refresh();
     }
+    if (tables.contains(QStringLiteral("sunday_records"))) {
+        m_attendanceView->refresh();
+    }
 }
 
 void MainWindow::adminButtonClicked()
@@ -317,13 +328,19 @@ void MainWindow::applyAccess()
     m_settingsView->setAdminMode(isAdmin);
     m_settingsView->setCanChangeTheme(rights.section(Section::Settings).update);
 
-    // Sidebar pages after Schedule, in the same order as allSections().
+    // Attendance (page 1): the Ushering team and Admins.
+    const bool canRecord = m_sundayRecordController.canRecord(m_currentUser);
+    m_sidebar->setPageVisible(kAttendancePage, canRecord);
+    m_attendanceView->setCurrentUser(m_currentUser);
+
+    // The pages after it, in the same order as allSections().
     const QVector<Section> sections = allSections();
     for (int i = 0; i < sections.size(); ++i) {
-        m_sidebar->setPageVisible(i + 1, rights.section(sections[i]).view);
+        m_sidebar->setPageVisible(i + kFirstSectionPage, rights.section(sections[i]).view);
     }
     const int current = m_sidebar->currentIndex();
-    if (current > 0 && !rights.section(sections[current - 1]).view) {
+    if ((current == kAttendancePage && !canRecord)
+        || (current >= kFirstSectionPage && !rights.section(sections[current - kFirstSectionPage]).view)) {
         m_sidebar->setCurrentIndex(0);
     }
 }

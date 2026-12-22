@@ -11,6 +11,7 @@
 #include "Controllers/FeedbackController.h"
 #include "Controllers/TeamController.h"
 #include "Controllers/SongController.h"
+#include "Controllers/SundayRecordController.h"
 #include "Controllers/TagController.h"
 #include "Controllers/UserController.h"
 #include "Database/ChangeWatcher.h"
@@ -23,6 +24,7 @@ class AdminOverviewView;
 class ScheduleTab;
 class SettingsView;
 class SongsView;
+class AttendanceView;
 class FeedbackView;
 class ReportsView;
 class Sidebar;
@@ -91,12 +93,14 @@ private:
     FeedbackController m_feedbackController;
     AccessController m_accessController;
     NonAvailabilityRequestController m_requestController;
+    SundayRecordController m_sundayRecordController;
     ChangeWatcher m_changeWatcher;
 
     ItemListView *m_itemListView = nullptr;
     AdminOverviewView *m_adminOverviewView = nullptr;
     ScheduleTab *m_scheduleTab = nullptr;
     SongsView *m_songsView = nullptr;
+    AttendanceView *m_attendanceView = nullptr;
     FeedbackView *m_feedbackView = nullptr;
     ReportsView *m_reportsView = nullptr;
     SettingsView *m_settingsView = nullptr;

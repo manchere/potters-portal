@@ -1378,6 +1378,10 @@ Notez dès maintenant le nouveau mot de passe.</translation>
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Attendance</source>
+        <translation>Présence</translation>
+    </message>
+    <message>
         <source>Potters Portal</source>
         <translation>Potters Portal</translation>
     </message>
@@ -2517,6 +2521,158 @@ Elles sont conservées : réessayez, ou annulez-les.</translation>
     <message>
         <source>Not saved yet</source>
         <translation>Pas encore enregistré</translation>
+    </message>
+</context>
+<context>
+    <name>AttendanceView</name>
+    <message>
+        <source>Total offering: %1</source>
+        <translation>Offrande totale : %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n Sunday(s) in this period have no offering entered yet.</source>
+        <translation>
+            <numerusform>%n dimanche de cette période n'a pas encore d'offrande saisie.</numerusform>
+            <numerusform>%n dimanches de cette période n'ont pas encore d'offrande saisie.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>Présence</translation>
+    </message>
+    <message>
+        <source>How many came each Sunday and the offering collected, as the ushers counted them on the mobile app or entered them here.</source>
+        <translation>Le nombre de personnes présentes chaque dimanche et l'offrande collectée, comptés par les huissiers sur l'application mobile ou saisis ici.</translation>
+    </message>
+    <message>
+        <source>Last 3 months</source>
+        <translation>3 derniers mois</translation>
+    </message>
+    <message>
+        <source>Last 6 months</source>
+        <translation>6 derniers mois</translation>
+    </message>
+    <message>
+        <source>Last 12 months</source>
+        <translation>12 derniers mois</translation>
+    </message>
+    <message>
+        <source>This year</source>
+        <translation>Cette année</translation>
+    </message>
+    <message>
+        <source>Everything</source>
+        <translation>Tout</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Afficher</translation>
+    </message>
+    <message>
+        <source>Sunday</source>
+        <translation>Dimanche</translation>
+    </message>
+    <message>
+        <source>Offering</source>
+        <translation>Offrande</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Notes</translation>
+    </message>
+    <message>
+        <source>Recorded by</source>
+        <translation>Saisi par</translation>
+    </message>
+    <message>
+        <source>Sundays</source>
+        <translation>Dimanches</translation>
+    </message>
+    <message>
+        <source>+  Record Sunday</source>
+        <translation>+  Saisir un dimanche</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Modifier</translation>
+    </message>
+    <message>
+        <source>Export CSV...</source>
+        <translation>Exporter en CSV...</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Supprimer</translation>
+    </message>
+    <message>
+        <source>No Sundays recorded in this period yet.</source>
+        <translation>Aucun dimanche saisi pour cette période.</translation>
+    </message>
+    <message>
+        <source> · average offering %1</source>
+        <translation> · offrande moyenne %1</translation>
+    </message>
+    <message>
+        <source>Record Sunday</source>
+        <translation>Saisir un dimanche</translation>
+    </message>
+    <message>
+        <source>Edit Sunday</source>
+        <translation>Modifier le dimanche</translation>
+    </message>
+    <message>
+        <source>e.g. 245.50 -- leave empty if not counted yet</source>
+        <translation>ex. 245,50 -- laisser vide si pas encore comptée</translation>
+    </message>
+    <message>
+        <source>Optional, e.g. Baptism service</source>
+        <translation>Facultatif, ex. culte de baptême</translation>
+    </message>
+    <message>
+        <source>Offering (€)</source>
+        <translation>Offrande (€)</translation>
+    </message>
+    <message>
+        <source>Type an amount like 245.50.</source>
+        <translation>Saisissez un montant comme 245,50.</translation>
+    </message>
+    <message>
+        <source>%1 is already recorded. Replace it?</source>
+        <translation>%1 est déjà saisi. Le remplacer ?</translation>
+    </message>
+    <message>
+        <source>Delete Record</source>
+        <translation>Supprimer la saisie</translation>
+    </message>
+    <message>
+        <source>Delete the attendance and offering recorded for %1?</source>
+        <translation>Supprimer la présence et l'offrande saisies pour le %1 ?</translation>
+    </message>
+    <message>
+        <source>Export Attendance</source>
+        <translation>Exporter la présence</translation>
+    </message>
+    <message>
+        <source>Spreadsheet (*.csv)</source>
+        <translation>Tableur (*.csv)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n Sunday(s) · average attendance %1 · total offering %2</source>
+        <translation>
+            <numerusform>%n dimanche · présence moyenne %1 · offrande totale %2</numerusform>
+            <numerusform>%n dimanches · présence moyenne %1 · offrande totale %2</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>SundayRecordController</name>
+    <message>
+        <source>Only a Sunday that has come can be recorded.</source>
+        <translation>Seul un dimanche déjà passé (ou aujourd'hui) peut être saisi.</translation>
+    </message>
+    <message>
+        <source>Attendance can't be negative.</source>
+        <translation>La présence ne peut pas être négative.</translation>
     </message>
 </context>
 </TS>
