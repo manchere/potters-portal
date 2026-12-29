@@ -29,6 +29,7 @@
 #include "Controllers/SongController.h"
 #include "Controllers/SundayRecordController.h"
 #include "Controllers/TagController.h"
+#include "Controllers/TeamController.h"
 #include "Controllers/UserController.h"
 #include "Database/Database.h"
 #include "Models/MemberColors.h"
@@ -128,6 +129,7 @@ int main(int argc, char **argv)
     SongController songController;
     FeedbackController feedbackController;
     SundayRecordController sundayRecordController;
+    TeamController teamController;
     QNetworkAccessManager networkManager;
 
     QHttpServer server;
@@ -1084,6 +1086,536 @@ int main(int argc, char **argv)
         }
         if (!feedbackController.removeFeedback(id)) {
             return errorResponse(feedbackController.lastError(), StatusCode::InternalServerError);
+        }
+        return QHttpServerResponse(QJsonObject{{QStringLiteral("ok"), true}});
+    });
+
+    // --- Admin on the phone ------------------------------------------------
+    // What the desktop's Taxonomy page, Settings > Access Rights and the
+    // Schedule tab's absence requests do, for the mobile app. Taxonomy
+    // routes follow the Taxonomy access rights (as on the desktop); making
+    // someone an Admin, access rights and deciding requests are Admin-only.
+
+    const auto memberToJson = [&teamController](const User &user) {
+        QJsonObject json = Json::userToJson(user);
+        json[QStringLiteral("team_id")] = user.teamId() > 0 ? QJsonValue(user.teamId()) : QJsonValue();
+        const Team team = user.teamId() > 0 ? teamController.teamById(user.teamId()) : Team();
+        json[QStringLiteral("team_name")] = team.id() > 0 ? QJsonValue(team.name()) : QJsonValue();
+        return json;
+    };
+    const auto teamToJson = [](const Team &team) {
+        return QJsonObject{
+            {QStringLiteral("id"), team.id()},
+            {QStringLiteral("name"), team.name()},
+            {QStringLiteral("description"), team.description()},
+            {QStringLiteral("icon"), team.icon()},
+        };
+    };
+    const auto bodyOf = [](const QHttpServerRequest &request) {
+        return QJsonDocument::fromJson(request.body()).object();
+    };
+    // A member's details from a request body; an error message, or empty.
+    const auto readMember = [&userController](const QJsonObject &body, User &user, bool creating) -> QString {
+        const QString name = body.value(QStringLiteral("name")).toString().trimmed();
+        const QString phone = body.value(QStringLiteral("phone")).toString().trimmed();
+        const QString color = body.value(QStringLiteral("color")).toString(user.color().isEmpty() ? MemberColors::defaultColor() : user.color());
+        const QString password = body.value(QStringLiteral("password")).toString();
+        if (name.isEmpty() || phone.isEmpty()) {
+            return QStringLiteral("a name and a phone number are required");
+        }
+        if (!UserController::isValidPhone(phone)) {
+            return QStringLiteral("enter a valid phone number");
+        }
+        const User samePhone = userController.userByPhone(phone);
+        if (samePhone.id() >= 0 && samePhone.id() != user.id()) {
+            return QStringLiteral("an account with this phone number already exists");
+        }
+        if (!MemberColors::isValid(color)) {
+            return QStringLiteral("color must be a #rrggbb hex color");
+        }
+        if ((creating || !password.isEmpty()) && password.length() < 8) {
+            return QStringLiteral("the password needs at least 8 characters");
+        }
+        user.setName(name);
+        user.setPhone(phone);
+        user.setColor(color.toLower());
+        user.setTeamId(body.value(QStringLiteral("team_id")).toInt(-1));
+        if (creating) {
+            const QString salt = PasswordAuth::generateSalt();
+            user.setPasswordSalt(salt);
+            user.setPasswordHash(PasswordAuth::hashPassword(password, salt));
+        }
+        return QString();
+    };
+
+    // Members, with phone numbers and teams (Taxonomy > view).
+    server.route("/api/admin/members", QHttpServerRequest::Method::Get,
+                 [&userController, denied, memberToJson](const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::View, currentUser)) {
+            return std::move(*error);
+        }
+        QJsonArray members;
+        for (const User &user : userController.allUsers()) {
+            members.append(memberToJson(user));
+        }
+        return QHttpServerResponse(members);
+    });
+
+    // {"name", "phone", "password", "color"?, "team_id"?}
+    server.route("/api/admin/members", QHttpServerRequest::Method::Post,
+                 [&userController, denied, bodyOf, readMember, memberToJson](const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Create, currentUser)) {
+            return std::move(*error);
+        }
+        User user;
+        if (const QString problem = readMember(bodyOf(request), user, true); !problem.isEmpty()) {
+            return errorResponse(problem, StatusCode::BadRequest);
+        }
+        if (!userController.addUser(user)) {
+            return errorResponse(userController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(memberToJson(userController.userById(user.id())), StatusCode::Created);
+    });
+
+    // Same fields; "password" only when it's being changed.
+    server.route("/api/admin/members/<arg>", QHttpServerRequest::Method::Put,
+                 [&userController, denied, bodyOf, readMember, memberToJson](int id, const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Update, currentUser)) {
+            return std::move(*error);
+        }
+        User user = userController.userById(id);
+        if (user.id() < 0) {
+            return errorResponse(QStringLiteral("member not found"), StatusCode::NotFound);
+        }
+        const QJsonObject body = bodyOf(request);
+        if (const QString problem = readMember(body, user, false); !problem.isEmpty()) {
+            return errorResponse(problem, StatusCode::BadRequest);
+        }
+        if (!userController.updateUser(user)) {
+            return errorResponse(userController.lastError(), StatusCode::BadRequest);
+        }
+        const QString password = body.value(QStringLiteral("password")).toString();
+        if (!password.isEmpty() && !userController.changePassword(id, password)) {
+            return errorResponse(userController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(memberToJson(userController.userById(id)));
+    });
+
+    server.route("/api/admin/members/<arg>", QHttpServerRequest::Method::Delete,
+                 [&userController, denied](int id, const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Delete, currentUser)) {
+            return std::move(*error);
+        }
+        if (id == currentUser.id()) {
+            return errorResponse(QStringLiteral("you can't delete your own account"), StatusCode::BadRequest);
+        }
+        if (!userController.removeUser(id)) {
+            return errorResponse(userController.lastError().isEmpty()
+                                     ? QStringLiteral("the last Admin can't be deleted")
+                                     : userController.lastError(),
+                                 StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(QJsonObject{{QStringLiteral("ok"), true}});
+    });
+
+    // {"is_admin": true|false} -- Admins only; the last Admin stays one.
+    server.route("/api/admin/members/<arg>/admin", QHttpServerRequest::Method::Put,
+                 [&sessionController, &userController, bodyOf, memberToJson](int id, const QHttpServerRequest &request) {
+        User currentUser;
+        if (!requireAuth(request, sessionController, userController, currentUser)) {
+            return errorResponse(QStringLiteral("authentication required"), StatusCode::Unauthorized);
+        }
+        if (!currentUser.isAdmin()) {
+            return errorResponse(QStringLiteral("only an Admin can do this"), StatusCode::Forbidden);
+        }
+        const bool makeAdmin = bodyOf(request).value(QStringLiteral("is_admin")).toBool();
+        if (!userController.setAdminRole(currentUser.id(), id, makeAdmin)) {
+            return errorResponse(userController.lastError().isEmpty()
+                                     ? QStringLiteral("there must always be at least one Admin")
+                                     : userController.lastError(),
+                                 StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(memberToJson(userController.userById(id)));
+    });
+
+    // Teams: everyone signed in can list them (the member form picks one).
+    server.route("/api/teams", QHttpServerRequest::Method::Get,
+                 [&sessionController, &userController, &teamController, teamToJson](const QHttpServerRequest &request) {
+        User currentUser;
+        if (!requireAuth(request, sessionController, userController, currentUser)) {
+            return errorResponse(QStringLiteral("authentication required"), StatusCode::Unauthorized);
+        }
+        QJsonArray teams;
+        for (const Team &team : teamController.allTeams()) {
+            teams.append(teamToJson(team));
+        }
+        return QHttpServerResponse(teams);
+    });
+    // {"name", "description"?, "icon"?}
+    server.route("/api/teams", QHttpServerRequest::Method::Post,
+                 [&teamController, denied, bodyOf, teamToJson](const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Create, currentUser)) {
+            return std::move(*error);
+        }
+        const QJsonObject body = bodyOf(request);
+        Team team(-1, body.value(QStringLiteral("name")).toString().trimmed(),
+                  body.value(QStringLiteral("description")).toString().trimmed(),
+                  body.value(QStringLiteral("icon")).toString(QStringLiteral("👥")).trimmed());
+        if (team.name().isEmpty()) {
+            return errorResponse(QStringLiteral("give the team a name"), StatusCode::BadRequest);
+        }
+        if (!teamController.addTeam(team)) {
+            return errorResponse(teamController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(teamToJson(team), StatusCode::Created);
+    });
+    server.route("/api/teams/<arg>", QHttpServerRequest::Method::Put,
+                 [&teamController, denied, bodyOf, teamToJson](int id, const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Update, currentUser)) {
+            return std::move(*error);
+        }
+        Team team = teamController.teamById(id);
+        if (team.id() < 0) {
+            return errorResponse(QStringLiteral("team not found"), StatusCode::NotFound);
+        }
+        const QJsonObject body = bodyOf(request);
+        team.setName(body.value(QStringLiteral("name")).toString().trimmed());
+        team.setDescription(body.value(QStringLiteral("description")).toString().trimmed());
+        team.setIcon(body.value(QStringLiteral("icon")).toString(team.icon()).trimmed());
+        if (team.name().isEmpty()) {
+            return errorResponse(QStringLiteral("give the team a name"), StatusCode::BadRequest);
+        }
+        if (!teamController.updateTeam(team)) {
+            return errorResponse(teamController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(teamToJson(team));
+    });
+    server.route("/api/teams/<arg>", QHttpServerRequest::Method::Delete,
+                 [&teamController, denied](int id, const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Delete, currentUser)) {
+            return std::move(*error);
+        }
+        if (!teamController.removeTeam(id)) {
+            return errorResponse(teamController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(QJsonObject{{QStringLiteral("ok"), true}});
+    });
+
+    // Tags: {"name", "color"?, "description"?}
+    server.route("/api/tags", QHttpServerRequest::Method::Post,
+                 [&tagController, denied, bodyOf](const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Create, currentUser)) {
+            return std::move(*error);
+        }
+        const QJsonObject body = bodyOf(request);
+        Tag tag(-1, body.value(QStringLiteral("name")).toString().trimmed(),
+                body.value(QStringLiteral("color")).toString(QStringLiteral("#3b82f6")),
+                body.value(QStringLiteral("description")).toString().trimmed());
+        if (tag.name().isEmpty()) {
+            return errorResponse(QStringLiteral("give the tag a name"), StatusCode::BadRequest);
+        }
+        if (!tagController.addTag(tag)) {
+            return errorResponse(tagController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(Json::tagToJson(tag), StatusCode::Created);
+    });
+    server.route("/api/tags/<arg>", QHttpServerRequest::Method::Put,
+                 [&tagController, denied, bodyOf](int id, const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Update, currentUser)) {
+            return std::move(*error);
+        }
+        Tag tag = tagController.tagById(id);
+        if (tag.id() < 0) {
+            return errorResponse(QStringLiteral("tag not found"), StatusCode::NotFound);
+        }
+        const QJsonObject body = bodyOf(request);
+        tag.setName(body.value(QStringLiteral("name")).toString().trimmed());
+        tag.setColor(body.value(QStringLiteral("color")).toString(tag.color()));
+        tag.setDescription(body.value(QStringLiteral("description")).toString().trimmed());
+        if (tag.name().isEmpty()) {
+            return errorResponse(QStringLiteral("give the tag a name"), StatusCode::BadRequest);
+        }
+        if (!tagController.updateTag(tag)) {
+            return errorResponse(tagController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(Json::tagToJson(tag));
+    });
+    server.route("/api/tags/<arg>", QHttpServerRequest::Method::Delete,
+                 [&tagController, denied](int id, const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Delete, currentUser)) {
+            return std::move(*error);
+        }
+        if (!tagController.removeTag(id)) {
+            return errorResponse(tagController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(QJsonObject{{QStringLiteral("ok"), true}});
+    });
+
+    // Categories: {"name", "description"?}
+    server.route("/api/categories", QHttpServerRequest::Method::Post,
+                 [&categoryController, denied, bodyOf](const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Create, currentUser)) {
+            return std::move(*error);
+        }
+        const QJsonObject body = bodyOf(request);
+        Category category(-1, body.value(QStringLiteral("name")).toString().trimmed(),
+                          body.value(QStringLiteral("description")).toString().trimmed());
+        if (category.name().isEmpty()) {
+            return errorResponse(QStringLiteral("give the category a name"), StatusCode::BadRequest);
+        }
+        if (!categoryController.addCategory(category)) {
+            return errorResponse(categoryController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(Json::categoryToJson(category), StatusCode::Created);
+    });
+    server.route("/api/categories/<arg>", QHttpServerRequest::Method::Put,
+                 [&categoryController, denied, bodyOf](int id, const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Update, currentUser)) {
+            return std::move(*error);
+        }
+        Category category = categoryController.categoryById(id);
+        if (category.id() < 0) {
+            return errorResponse(QStringLiteral("category not found"), StatusCode::NotFound);
+        }
+        const QJsonObject body = bodyOf(request);
+        category.setName(body.value(QStringLiteral("name")).toString().trimmed());
+        category.setDescription(body.value(QStringLiteral("description")).toString().trimmed());
+        if (category.name().isEmpty()) {
+            return errorResponse(QStringLiteral("give the category a name"), StatusCode::BadRequest);
+        }
+        if (!categoryController.updateCategory(category)) {
+            return errorResponse(categoryController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(Json::categoryToJson(category));
+    });
+    server.route("/api/categories/<arg>", QHttpServerRequest::Method::Delete,
+                 [&categoryController, denied](int id, const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Delete, currentUser)) {
+            return std::move(*error);
+        }
+        if (!categoryController.removeCategory(id)) {
+            return errorResponse(categoryController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(QJsonObject{{QStringLiteral("ok"), true}});
+    });
+
+    // Duty types, from the Taxonomy page (the schedule itself only uses the
+    // ones that exist): {"name", "icon"}.
+    server.route("/api/duty-types", QHttpServerRequest::Method::Post,
+                 [&dutyTypeController, denied, bodyOf](const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Create, currentUser)) {
+            return std::move(*error);
+        }
+        const QJsonObject body = bodyOf(request);
+        const QString name = body.value(QStringLiteral("name")).toString().trimmed();
+        const QString icon = body.value(QStringLiteral("icon")).toString().trimmed();
+        if (name.isEmpty()) {
+            return errorResponse(QStringLiteral("give the duty a name"), StatusCode::BadRequest);
+        }
+        for (const DutyType &existing : dutyTypeController.allDutyTypes()) {
+            if (existing.name().compare(name, Qt::CaseInsensitive) == 0) {
+                return errorResponse(QStringLiteral("there's already a duty called %1").arg(existing.name()), StatusCode::BadRequest);
+            }
+        }
+        DutyType dutyType(-1, name, icon.isEmpty() ? QStringLiteral("📋") : icon);
+        if (!dutyTypeController.addDutyType(dutyType)) {
+            return errorResponse(dutyTypeController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(Json::dutyTypeToJson(dutyType), StatusCode::Created);
+    });
+    server.route("/api/duty-types/<arg>", QHttpServerRequest::Method::Put,
+                 [&dutyTypeController, denied, bodyOf](int id, const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Update, currentUser)) {
+            return std::move(*error);
+        }
+        DutyType dutyType = dutyTypeController.dutyTypeById(id);
+        if (dutyType.id() < 0) {
+            return errorResponse(QStringLiteral("duty not found"), StatusCode::NotFound);
+        }
+        const QJsonObject body = bodyOf(request);
+        const QString name = body.value(QStringLiteral("name")).toString().trimmed();
+        if (name.isEmpty()) {
+            return errorResponse(QStringLiteral("give the duty a name"), StatusCode::BadRequest);
+        }
+        DutyType changed(id, name, body.value(QStringLiteral("icon")).toString(dutyType.icon()).trimmed());
+        if (!dutyTypeController.updateDutyType(changed)) {
+            return errorResponse(dutyTypeController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(Json::dutyTypeToJson(changed));
+    });
+    server.route("/api/duty-types/<arg>", QHttpServerRequest::Method::Delete,
+                 [&dutyTypeController, denied](int id, const QHttpServerRequest &request) {
+        User currentUser;
+        if (auto error = denied(request, Section::Taxonomy, AccessAction::Delete, currentUser)) {
+            return std::move(*error);
+        }
+        if (!dutyTypeController.removeDutyType(id)) {
+            return errorResponse(QStringLiteral("this duty is still on the schedule, so it can't be deleted"),
+                                 StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(QJsonObject{{QStringLiteral("ok"), true}});
+    });
+
+    // Absence requests waiting for an Admin, soonest Sunday first, with who
+    // asked and for which duty.
+    server.route("/api/non-availability-requests", QHttpServerRequest::Method::Get,
+                 [&sessionController, &userController, &requestController, &dutyController, &dutyTypeController]
+                 (const QHttpServerRequest &request) {
+        User currentUser;
+        if (!requireAuth(request, sessionController, userController, currentUser)) {
+            return errorResponse(QStringLiteral("authentication required"), StatusCode::Unauthorized);
+        }
+        if (!currentUser.isAdmin()) {
+            return errorResponse(QStringLiteral("only an Admin can do this"), StatusCode::Forbidden);
+        }
+        QJsonArray requests;
+        for (const NonAvailabilityRequest &pending : requestController.listPending()) {
+            QJsonObject json = Json::nonAvailabilityRequestToJson(pending);
+            const User member = userController.userById(pending.userId());
+            const Duty duty = dutyController.dutyById(pending.dutyId());
+            const DutyType dutyType = dutyTypeController.dutyTypeById(duty.dutyTypeId());
+            json[QStringLiteral("member_name")] = member.name();
+            json[QStringLiteral("member_color")] = member.color();
+            json[QStringLiteral("service_date")] = duty.serviceDate().toString(Qt::ISODate);
+            json[QStringLiteral("duty_type_name")] = dutyType.name();
+            json[QStringLiteral("duty_type_icon")] = dutyType.icon();
+            // Approving takes them off the duty only if they're still on it.
+            json[QStringLiteral("still_on_duty")] = duty.memberId() == pending.userId();
+            requests.append(json);
+        }
+        return QHttpServerResponse(requests);
+    });
+    // /approve or /deny
+    server.route("/api/non-availability-requests/<arg>/<arg>", QHttpServerRequest::Method::Post,
+                 [&sessionController, &userController, &requestController]
+                 (int id, const QString &decision, const QHttpServerRequest &request) {
+        User currentUser;
+        if (!requireAuth(request, sessionController, userController, currentUser)) {
+            return errorResponse(QStringLiteral("authentication required"), StatusCode::Unauthorized);
+        }
+        if (!currentUser.isAdmin()) {
+            return errorResponse(QStringLiteral("only an Admin can do this"), StatusCode::Forbidden);
+        }
+        bool ok = false;
+        if (decision == QStringLiteral("approve")) {
+            ok = requestController.approve(id, currentUser.id());
+        } else if (decision == QStringLiteral("deny")) {
+            ok = requestController.deny(id, currentUser.id());
+        } else {
+            return errorResponse(QStringLiteral("use /approve or /deny"), StatusCode::NotFound);
+        }
+        if (!ok) {
+            return errorResponse(requestController.lastError(), StatusCode::BadRequest);
+        }
+        return QHttpServerResponse(QJsonObject{{QStringLiteral("ok"), true}});
+    });
+
+    // Access rights (Admins only). GET ?subject=everyone|member|team|duty&id=N
+    // gives that subject's rules by section; with no subject, the list of
+    // subjects that have any rule ("member:3", ...).
+    const auto subjectFromKey = [](const QString &key, AccessSubject &subject) {
+        for (AccessSubject each : {AccessSubject::Everyone, AccessSubject::Member, AccessSubject::Team, AccessSubject::Duty}) {
+            if (subjectKey(each) == key) {
+                subject = each;
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto sectionFromKey = [](const QString &key, Section &section) {
+        for (Section each : allSections()) {
+            if (sectionKey(each) == key) {
+                section = each;
+                return true;
+            }
+        }
+        return false;
+    };
+    server.route("/api/access/rules", QHttpServerRequest::Method::Get,
+                 [&sessionController, &userController, &accessController, subjectFromKey](const QHttpServerRequest &request) {
+        User currentUser;
+        if (!requireAuth(request, sessionController, userController, currentUser)) {
+            return errorResponse(QStringLiteral("authentication required"), StatusCode::Unauthorized);
+        }
+        if (!currentUser.isAdmin()) {
+            return errorResponse(QStringLiteral("only an Admin can do this"), StatusCode::Forbidden);
+        }
+        const QUrlQuery query(request.url());
+        if (!query.hasQueryItem(QStringLiteral("subject"))) {
+            QJsonArray subjects;
+            for (const QString &tag : accessController.subjectsWithRules()) {
+                subjects.append(tag);
+            }
+            return QHttpServerResponse(QJsonObject{{QStringLiteral("subjects_with_rules"), subjects}});
+        }
+        AccessSubject subject;
+        if (!subjectFromKey(query.queryItemValue(QStringLiteral("subject")), subject)) {
+            return errorResponse(QStringLiteral("unknown subject"), StatusCode::BadRequest);
+        }
+        const int subjectId = query.queryItemValue(QStringLiteral("id")).toInt();
+        const auto rules = accessController.rulesFor(subject, subject == AccessSubject::Everyone ? 0 : subjectId);
+        QJsonObject sections;
+        for (Section section : allSections()) {
+            QJsonObject json = Json::sectionAccessToJson(rules.value(section));
+            // Which boxes make sense for this section (e.g. Reports: view + create).
+            QJsonArray actions;
+            const std::pair<AccessAction, const char *> named[] = {
+                {AccessAction::View, "view"}, {AccessAction::Create, "create"},
+                {AccessAction::Update, "update"}, {AccessAction::Delete, "delete"}};
+            for (const auto &[action, name] : named) {
+                if (sectionHasAction(section, action)) {
+                    actions.append(QString::fromLatin1(name));
+                }
+            }
+            json[QStringLiteral("actions")] = actions;
+            sections[sectionKey(section)] = json;
+        }
+        return QHttpServerResponse(sections);
+    });
+    // {"subject", "id", "section", "view", "create", "update", "delete"}
+    server.route("/api/access/rules", QHttpServerRequest::Method::Put,
+                 [&sessionController, &userController, &accessController, bodyOf, subjectFromKey, sectionFromKey]
+                 (const QHttpServerRequest &request) {
+        User currentUser;
+        if (!requireAuth(request, sessionController, userController, currentUser)) {
+            return errorResponse(QStringLiteral("authentication required"), StatusCode::Unauthorized);
+        }
+        if (!currentUser.isAdmin()) {
+            return errorResponse(QStringLiteral("only an Admin can do this"), StatusCode::Forbidden);
+        }
+        const QJsonObject body = bodyOf(request);
+        AccessSubject subject;
+        Section section;
+        if (!subjectFromKey(body.value(QStringLiteral("subject")).toString(), subject)
+            || !sectionFromKey(body.value(QStringLiteral("section")).toString(), section)) {
+            return errorResponse(QStringLiteral("unknown subject or section"), StatusCode::BadRequest);
+        }
+        SectionAccess access;
+        access.view = body.value(QStringLiteral("view")).toBool();
+        access.create = body.value(QStringLiteral("create")).toBool() && sectionHasAction(section, AccessAction::Create);
+        access.update = body.value(QStringLiteral("update")).toBool() && sectionHasAction(section, AccessAction::Update);
+        access.remove = body.value(QStringLiteral("delete")).toBool() && sectionHasAction(section, AccessAction::Delete);
+        const int subjectId = subject == AccessSubject::Everyone ? 0 : body.value(QStringLiteral("id")).toInt(-1);
+        if (subjectId < 0) {
+            return errorResponse(QStringLiteral("which member, team or duty?"), StatusCode::BadRequest);
+        }
+        if (!accessController.setRule(subject, subjectId, section, access)) {
+            return errorResponse(accessController.lastError(), StatusCode::BadRequest);
         }
         return QHttpServerResponse(QJsonObject{{QStringLiteral("ok"), true}});
     });
