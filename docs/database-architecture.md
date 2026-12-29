@@ -80,6 +80,7 @@ plain text — see [security.md](security.md).
 |---|---|---|
 | `songs` | Worship song library | `title`, `artist`, `song_key`, `link`, `lyrics` |
 | `feedback` | Bug reports, feature requests, profile-change requests | `kind` (`bug` / `feature` / `profile`), `member_id`, `subject`, `details`, `status` (`open` / `done`) |
+| `notifications` | Each member's inbox (the bell in both apps) | `user_id`, `kind`, `data` (JSON), `read_at` (empty = unread) |
 | `access_rules` | Who may view / create / update / delete in each app section | `subject_kind` (`everyone` / `member` / `team` / `duty`), `subject_id`, `section` (`reports`, `songs`, `inventory`, `taxonomy`, `feedback`, `settings`), `can_view`, `can_create`, `can_update`, `can_delete` |
 
 `access_rules` has one row per *(who, section)*. `subject_id` is a `users.id`,
@@ -89,6 +90,14 @@ A person's rights are everything allowed by the *everyone* rows, their own
 upcoming Sunday, added together; Admins (`users.is_admin`) always have full
 rights. The rules are read by `AccessController` (desktop and server).
 
+`notifications` rows are written by database triggers, so a change made from
+either app notifies the right people: members about their duties and time-off
+decisions, Admins about new requests, feedback, and items marked missing,
+broken or lost. Changes to one duty that cancel out within 10 minutes notify
+nobody. Reminders (from 3 days before a member's Sunday) are added when that
+member's inbox is read. The apps write the text themselves from `kind` and
+`data`; `0031_create_notifications.sql` lists what each kind holds.
+
 ## What happens when something is deleted
 
 Foreign keys decide what happens to related rows, so the database stays
@@ -96,7 +105,7 @@ consistent whichever app does the deleting:
 
 | When this is deleted… | …these are | Rule |
 |---|---|---|
-| a member (`users`) | their sessions, away marks and time-off requests | deleted (`CASCADE`) |
+| a member (`users`) | their sessions, away marks, time-off requests and notifications | deleted (`CASCADE`) |
 | a member | duties they serve or back up, feedback they sent, decisions they made | kept, with the member cleared (`SET NULL`) |
 | a team | its members | kept, without a team (`SET NULL`) |
 | a duty | its time-off requests | deleted (`CASCADE`) |

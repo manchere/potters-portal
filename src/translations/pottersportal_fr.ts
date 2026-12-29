@@ -2432,7 +2432,86 @@ Elles sont conservées : réessayez, ou annulez-les.</translation>
     </message>
 </context>
 <context>
+    <name>NotificationsPanel</name>
+    <message>
+        <source>Notifications</source>
+        <translation>Notifications</translation>
+    </message>
+    <message>
+        <source>Mark all read</source>
+        <translation>Tout marquer comme lu</translation>
+    </message>
+    <message>
+        <source>Nothing yet. News about duties and requests will show here.</source>
+        <translation>Rien pour l'instant. Les nouvelles sur les tâches et les demandes s'afficheront ici.</translation>
+    </message>
+    <message>
+        <source>You're on %1</source>
+        <translation>Vous êtes de service : %1</translation>
+    </message>
+    <message>
+        <source>You're no longer on %1</source>
+        <translation>Vous n'êtes plus de service : %1</translation>
+    </message>
+    <message>
+        <source>%1 moved to another Sunday</source>
+        <translation>%1 : déplacé à un autre dimanche</translation>
+    </message>
+    <message>
+        <source>You're serving on %1</source>
+        <translation>Vous servez le %1</translation>
+    </message>
+    <message>
+        <source>%1 asks for time off</source>
+        <translation>%1 demande une absence</translation>
+    </message>
+    <message>
+        <source>Time off approved</source>
+        <translation>Absence approuvée</translation>
+    </message>
+    <message>
+        <source>Time off denied</source>
+        <translation>Absence refusée</translation>
+    </message>
+    <message>
+        <source>New feedback</source>
+        <translation>Nouveau retour</translation>
+    </message>
+    <message>
+        <source>New feedback from %1</source>
+        <translation>Nouveau retour de %1</translation>
+    </message>
+    <message>
+        <source>%1 is missing</source>
+        <translation>%1 : manquant</translation>
+    </message>
+    <message>
+        <source>%1 is broken</source>
+        <translation>%1 : cassé</translation>
+    </message>
+    <message>
+        <source>%1 is lost</source>
+        <translation>%1 : perdu</translation>
+    </message>
+    <message>
+        <source>Notification</source>
+        <translation>Notification</translation>
+    </message>
+    <message>
+        <source>From %1 to %2</source>
+        <translation>Du %1 au %2</translation>
+    </message>
+</context>
+<context>
     <name>TitleBar</name>
+    <message>
+        <source>Notifications</source>
+        <translation>Notifications</translation>
+    </message>
+    <message>
+        <source>Notifications (%1 unread)</source>
+        <translation>Notifications (%1 non lues)</translation>
+    </message>
     <message>
         <source>Potters Portal</source>
         <translation>Potters Portal</translation>

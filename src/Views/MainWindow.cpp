@@ -18,6 +18,7 @@
 #include "ChangePasswordDialog.h"
 #include "LoginDialog.h"
 #include "MemberEditDialog.h"
+#include "NotificationsPanel.h"
 #include "ReportsView.h"
 #include "SettingsView.h"
 #include "SongsView.h"
@@ -139,6 +140,7 @@ MainWindow::MainWindow(QWidget *parent)
     auto *frame = new ResizeFrame(this);
 
     m_titleBar = new TitleBar(frame);
+    m_notificationsPanel = new NotificationsPanel(this);
 
     // Schedule comes first (top) per FR-8.1; the rest keep their existing
     // order. Assigning a duty happens via a button on the Schedule page
@@ -169,6 +171,12 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_titleBar, &TitleBar::closeClicked, this, &QWidget::close);
     connect(m_titleBar, &TitleBar::maximizeClicked, this, &MainWindow::toggleMaximizeRestore);
     connect(m_titleBar, &TitleBar::adminButtonClicked, this, &MainWindow::adminButtonClicked);
+    connect(m_titleBar, &TitleBar::notificationsClicked, this, &MainWindow::notificationsClicked);
+    connect(m_notificationsPanel, &NotificationsPanel::activated, this, &MainWindow::openNotification);
+    connect(m_notificationsPanel, &NotificationsPanel::markAllReadClicked, this, [this] {
+        m_notificationController.markAllRead(m_currentUser.id());
+        refreshNotifications();
+    });
     connect(m_settingsView, &SettingsView::changePasswordClicked, this, &MainWindow::changePasswordClicked);
     connect(m_settingsView, &SettingsView::themeChosen, this, &MainWindow::themeChosen);
     connect(m_settingsView, &SettingsView::languageChosen, this, &MainWindow::languageChosen);
@@ -220,6 +228,11 @@ MainWindow::MainWindow(QWidget *parent)
     connect(&m_dutyTypeController, &DutyTypeController::dutyTypesChanged, m_reportsView, &ReportsView::refresh);
     connect(&m_teamController, &TeamController::teamsChanged, m_reportsView, &ReportsView::refresh);
 
+    // Changes made here can notify the person signed in here too (duties,
+    // requests and accounts already refresh it through applyAccess).
+    connect(&m_itemController, &ItemController::itemsChanged, this, &MainWindow::refreshNotifications);
+    connect(&m_feedbackController, &FeedbackController::feedbackChanged, this, &MainWindow::refreshNotifications);
+
     connect(&m_changeWatcher, &ChangeWatcher::tablesChanged, this, &MainWindow::remoteTablesChanged);
     m_changeWatcher.start();
 
@@ -270,6 +283,9 @@ void MainWindow::remoteTablesChanged(const QSet<QString> &tables)
     }
     if (tables.contains(QStringLiteral("sunday_records"))) {
         m_attendanceView->refresh();
+    }
+    if (tables.contains(QStringLiteral("notifications"))) {
+        refreshNotifications();
     }
 }
 
@@ -343,6 +359,36 @@ void MainWindow::applyAccess()
         || (current >= kFirstSectionPage && !rights.section(sections[current - kFirstSectionPage]).view)) {
         m_sidebar->setCurrentIndex(0);
     }
+
+    refreshNotifications();
+}
+
+void MainWindow::refreshNotifications()
+{
+    const bool signedIn = m_currentUser.id() >= 0;
+    m_notificationsPanel->setNotifications(
+        signedIn ? m_notificationController.latestFor(m_currentUser.id()) : QVector<Notification>());
+    m_titleBar->setUnreadNotifications(signedIn ? m_notificationController.unreadCount(m_currentUser.id()) : 0);
+}
+
+void MainWindow::notificationsClicked()
+{
+    refreshNotifications();
+    m_notificationsPanel->openAt(m_titleBar->notificationsAnchor());
+}
+
+void MainWindow::openNotification(const Notification &notification)
+{
+    m_notificationController.markRead(m_currentUser.id(), {notification.id});
+    refreshNotifications();
+    // Duties and time-off requests are both on the Schedule page.
+    int page = 0;
+    if (notification.kind == QLatin1String("feedback_new")) {
+        page = kFirstSectionPage + allSections().indexOf(Section::Feedback);
+    } else if (notification.kind == QLatin1String("item_status")) {
+        page = kFirstSectionPage + allSections().indexOf(Section::Inventory);
+    }
+    m_sidebar->setCurrentIndex(page);
 }
 
 void MainWindow::accessRightsClicked()

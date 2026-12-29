@@ -25,6 +25,7 @@
 #include "Controllers/FeedbackController.h"
 #include "Controllers/ItemController.h"
 #include "Controllers/NonAvailabilityRequestController.h"
+#include "Controllers/NotificationController.h"
 #include "Controllers/SessionController.h"
 #include "Controllers/SongController.h"
 #include "Controllers/SundayRecordController.h"
@@ -36,6 +37,7 @@
 #include "AuthMiddleware.h"
 #include "Json.h"
 #include "LiveUpdates.h"
+#include "NotificationRoutes.h"
 #include "Scheduling/AiScheduleFiller.h"
 #include "Vision/GroqVisionClient.h"
 
@@ -129,11 +131,13 @@ int main(int argc, char **argv)
     SongController songController;
     FeedbackController feedbackController;
     SundayRecordController sundayRecordController;
+    NotificationController notificationController;
     TeamController teamController;
     QNetworkAccessManager networkManager;
 
     QHttpServer server;
     LiveUpdates liveUpdates(server, sessionController);
+    addNotificationRoutes(server, sessionController, userController, notificationController);
 
     // Every route that follows Settings > Access Rights starts with this:
     // signs the caller in from their token and checks they may do `action`

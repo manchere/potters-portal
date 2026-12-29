@@ -29,6 +29,7 @@ set(CORE_SOURCES
   "Models/AvailabilityMark.h" "Models/AvailabilityMark.cpp"
   "Models/NonAvailabilityRequest.h" "Models/NonAvailabilityRequest.cpp"
   "Models/SundayRecord.h"
+  "Models/Notification.h"
   "Auth/PasswordAuth.h" "Auth/PasswordAuth.cpp"
   "Controllers/ItemController.h" "Controllers/ItemController.cpp"
   "Controllers/TagController.h" "Controllers/TagController.cpp"
@@ -44,6 +45,7 @@ set(CORE_SOURCES
   "Controllers/AvailabilityController.h" "Controllers/AvailabilityController.cpp"
   "Controllers/NonAvailabilityRequestController.h" "Controllers/NonAvailabilityRequestController.cpp"
   "Controllers/SundayRecordController.h" "Controllers/SundayRecordController.cpp"
+  "Controllers/NotificationController.h" "Controllers/NotificationController.cpp"
   "Vision/GroqVisionClient.h" "Vision/GroqVisionClient.cpp" "Vision/GroqApiKey.h"
   "Scheduling/AiScheduleFiller.h" "Scheduling/AiScheduleFiller.cpp"
 )
@@ -101,6 +103,7 @@ add_executable (PottersPortal
   "Views/SongsView.h" "Views/SongsView.cpp"
   "Views/AttendanceView.h" "Views/AttendanceView.cpp"
   "Views/ReportsView.h" "Views/ReportsView.cpp"
+  "Views/NotificationsPanel.h" "Views/NotificationsPanel.cpp"
   "Views/MemberPickerField.h" "Views/MemberPickerField.cpp"
   "Views/SongEditDialog.h" "Views/SongEditDialog.cpp"
   "Views/MemberBadge.h" "Views/MemberBadge.cpp"
@@ -121,6 +124,7 @@ add_executable (PottersPortalServer
   "Server/Json.h" "Server/Json.cpp"
   "Server/AuthMiddleware.h" "Server/AuthMiddleware.cpp"
   "Server/LiveUpdates.h" "Server/LiveUpdates.cpp"
+  "Server/NotificationRoutes.h" "Server/NotificationRoutes.cpp"
   "Server/ServerMain.cpp"
 )
 target_include_directories(PottersPortalServer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

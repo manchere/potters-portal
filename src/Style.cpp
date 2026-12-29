@@ -234,6 +234,11 @@ QWidget#dialogCard {
     border: 1px solid {{dialogCardBorder}};
     border-radius: 14px;
 }
+QWidget#notificationsCard {
+    background: {{surface}};
+    border: 1px solid {{windowBorder}};
+    border-radius: 14px;
+}
 QWidget#titleBar {
     background: {{surface}};
     border-bottom: 1px solid {{divider}};

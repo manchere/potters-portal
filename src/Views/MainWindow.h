@@ -7,6 +7,7 @@
 #include "Controllers/CategoryController.h"
 #include "Controllers/ItemController.h"
 #include "Controllers/NonAvailabilityRequestController.h"
+#include "Controllers/NotificationController.h"
 #include "Controllers/DutyTypeController.h"
 #include "Controllers/FeedbackController.h"
 #include "Controllers/TeamController.h"
@@ -26,6 +27,7 @@ class SettingsView;
 class SongsView;
 class AttendanceView;
 class FeedbackView;
+class NotificationsPanel;
 class ReportsView;
 class Sidebar;
 class TitleBar;
@@ -66,6 +68,11 @@ private slots:
     void toggleMaximizeRestore();
     void adminButtonClicked();
     void accessRightsClicked();
+    void notificationsClicked();
+    // Marks it read and opens the page it's about.
+    void openNotification(const Notification &notification);
+    // Re-reads the signed-in member's inbox: the bell's number and the panel.
+    void refreshNotifications();
     // Works out the signed-in person's rights (or everyone's) and applies
     // them to the sidebar and every tab. Re-run when rules, duties, or
     // members change, since a duty's rights depend on the upcoming Sunday.
@@ -94,6 +101,7 @@ private:
     AccessController m_accessController;
     NonAvailabilityRequestController m_requestController;
     SundayRecordController m_sundayRecordController;
+    NotificationController m_notificationController;
     ChangeWatcher m_changeWatcher;
 
     ItemListView *m_itemListView = nullptr;
@@ -106,6 +114,7 @@ private:
     SettingsView *m_settingsView = nullptr;
 
     TitleBar *m_titleBar = nullptr;
+    NotificationsPanel *m_notificationsPanel = nullptr;
     Sidebar *m_sidebar = nullptr;
     QStackedWidget *m_stack = nullptr;
 };

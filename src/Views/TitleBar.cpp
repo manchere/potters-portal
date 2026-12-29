@@ -51,6 +51,11 @@ TitleBar::TitleBar(QWidget *parent)
     m_appName = new QLabel(tr("Potters Portal"), this);
     m_appName->setObjectName(QStringLiteral("titleBarAppName"));
 
+    m_notificationsButton = new QToolButton(this);
+    m_notificationsButton->setObjectName(QStringLiteral("titleBarButton"));
+    connect(m_notificationsButton, &QToolButton::clicked, this, &TitleBar::notificationsClicked);
+    setUnreadNotifications(0);
+
     m_adminButton = new QToolButton(this);
     m_adminButton->setObjectName(QStringLiteral("titleBarButton"));
     connect(m_adminButton, &QToolButton::clicked, this, &TitleBar::adminButtonClicked);
@@ -82,6 +87,7 @@ TitleBar::TitleBar(QWidget *parent)
     layout->addSpacing(8);
     layout->addWidget(m_appName);
     layout->addStretch();
+    layout->addWidget(m_notificationsButton);
     layout->addWidget(m_adminButton);
     layout->addWidget(m_minimizeButton);
     layout->addWidget(m_maximizeButton);
@@ -91,10 +97,25 @@ TitleBar::TitleBar(QWidget *parent)
 void TitleBar::setSignedIn(const QString &name, bool isAdmin)
 {
     const bool signedIn = !name.isEmpty();
+    m_notificationsButton->setVisible(signedIn);
     m_adminButton->setText(signedIn ? QStringLiteral("\U0001F513") : QStringLiteral("\U0001F512")); // 🔓 / 🔒
     m_adminButton->setToolTip(!signedIn ? tr("Sign in")
         : isAdmin ? tr("Signed in as %1 (Admin) -- click to sign out").arg(name)
                   : tr("Signed in as %1 -- click to sign out").arg(name));
+}
+
+void TitleBar::setUnreadNotifications(int count)
+{
+    const QString bell = QStringLiteral("\U0001F514"); // 🔔
+    m_notificationsButton->setText(count > 0
+        ? QStringLiteral("%1 %2").arg(bell, count > 99 ? QStringLiteral("99+") : QString::number(count))
+        : bell);
+    m_notificationsButton->setToolTip(count > 0 ? tr("Notifications (%1 unread)").arg(count) : tr("Notifications"));
+}
+
+QPoint TitleBar::notificationsAnchor() const
+{
+    return m_notificationsButton->mapToGlobal(QPoint(m_notificationsButton->width(), m_notificationsButton->height() + 4));
 }
 
 void TitleBar::setMaximized(bool maximized)
