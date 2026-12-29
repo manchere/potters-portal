@@ -655,6 +655,29 @@ int main(int argc, char **argv)
         return QHttpServerResponse(dutyTypes);
     });
 
+    // An Admin drags the duty lists into a new order: {"ids": [3, 1, 2, ...]}.
+    server.route("/api/duty-types/order", QHttpServerRequest::Method::Put,
+                 [&dutyTypeController, &deniedUnlessAdmin](const QHttpServerRequest &request) {
+        if (auto error = deniedUnlessAdmin(request)) {
+            return std::move(*error);
+        }
+        QVector<int> ids;
+        for (const QJsonValue &id : QJsonDocument::fromJson(request.body()).object().value(QStringLiteral("ids")).toArray()) {
+            ids.append(id.toInt(-1));
+        }
+        if (ids.isEmpty() || ids.contains(-1)) {
+            return errorResponse(QStringLiteral("expected {\"ids\": [...]}"), StatusCode::BadRequest);
+        }
+        if (!dutyTypeController.reorderDutyTypes(ids)) {
+            return errorResponse(dutyTypeController.lastError(), StatusCode::BadRequest);
+        }
+        QJsonArray dutyTypes;
+        for (const DutyType &dutyType : dutyTypeController.allDutyTypes()) {
+            dutyTypes.append(Json::dutyTypeToJson(dutyType));
+        }
+        return QHttpServerResponse(dutyTypes);
+    });
+
     server.route("/api/members", QHttpServerRequest::Method::Get,
                  [&sessionController, &userController](const QHttpServerRequest &request) {
         User currentUser;
@@ -695,8 +718,8 @@ int main(int argc, char **argv)
         return QHttpServerResponse(dutyWithPeople(duty, dutyType, userController), StatusCode::Created);
     });
 
-    // Changes who serves, the backup and the notes; the duty and its Sunday
-    // stay as they are.
+    // Changes who serves, the backup and the notes -- and, when given, the
+    // duty and its Sunday (the board moves a duty to another Sunday).
     server.route("/api/duties/<arg>", QHttpServerRequest::Method::Put,
                  [&dutyController, &dutyTypeController, &userController, &deniedUnlessAdmin]
                  (int id, const QHttpServerRequest &request) {
@@ -712,6 +735,18 @@ int main(int argc, char **argv)
             return errorResponse(QStringLiteral("expected a JSON object"), StatusCode::BadRequest);
         }
         const Duty changes = dutyFromJson(doc.object());
+        if (doc.object().contains(QStringLiteral("service_date"))) {
+            if (!changes.serviceDate().isValid() || changes.serviceDate().dayOfWeek() != Qt::Sunday) {
+                return errorResponse(QStringLiteral("service_date must be a Sunday"), StatusCode::BadRequest);
+            }
+            duty.setServiceDate(changes.serviceDate());
+        }
+        if (doc.object().contains(QStringLiteral("duty_type_id"))) {
+            if (dutyTypeController.dutyTypeById(changes.dutyTypeId()).id() < 0) {
+                return errorResponse(QStringLiteral("pick a duty"), StatusCode::BadRequest);
+            }
+            duty.setDutyTypeId(changes.dutyTypeId());
+        }
         duty.setMemberId(changes.memberId());
         duty.setSupportMemberId(changes.supportMemberId());
         duty.setNotes(changes.notes());

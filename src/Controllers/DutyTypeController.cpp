@@ -1,5 +1,6 @@
 #include "DutyTypeController.h"
 
+#include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
 
@@ -15,7 +16,7 @@ QVector<DutyType> DutyTypeController::allDutyTypes() const
     QVector<DutyType> dutyTypes;
     Database::ensureConnected();
     QSqlQuery query;
-    query.prepare(QStringLiteral("SELECT id, name, icon FROM duty_types ORDER BY name"));
+    query.prepare(QStringLiteral("SELECT id, name, icon FROM duty_types ORDER BY sort_order, name"));
     if (!query.exec()) {
         m_lastError = query.lastError().text();
         return dutyTypes;
@@ -44,7 +45,8 @@ bool DutyTypeController::addDutyType(DutyType &dutyType)
     Database::ensureConnected();
     QSqlQuery query;
     query.prepare(QStringLiteral(
-        "INSERT INTO duty_types (name, icon) VALUES (:name, :icon) RETURNING id"));
+        "INSERT INTO duty_types (name, icon, sort_order) "
+        "VALUES (:name, :icon, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM duty_types)) RETURNING id"));
     query.bindValue(QStringLiteral(":name"), dutyType.name());
     query.bindValue(QStringLiteral(":icon"), dutyType.icon());
     if (!query.exec() || !query.next()) {
@@ -67,6 +69,33 @@ bool DutyTypeController::updateDutyType(const DutyType &dutyType)
     query.bindValue(QStringLiteral(":id"), dutyType.id());
     if (!query.exec()) {
         m_lastError = query.lastError().text();
+        return false;
+    }
+    emit dutyTypesChanged();
+    return true;
+}
+
+bool DutyTypeController::reorderDutyTypes(const QVector<int> &ids)
+{
+    Database::ensureConnected();
+    QSqlDatabase db = QSqlDatabase::database();
+    if (!db.transaction()) {
+        m_lastError = db.lastError().text();
+        return false;
+    }
+    QSqlQuery query;
+    query.prepare(QStringLiteral("UPDATE duty_types SET sort_order = :n, updated_at = now() WHERE id = :id"));
+    for (int i = 0; i < ids.size(); ++i) {
+        query.bindValue(QStringLiteral(":n"), i + 1);
+        query.bindValue(QStringLiteral(":id"), ids.at(i));
+        if (!query.exec()) {
+            m_lastError = query.lastError().text();
+            db.rollback();
+            return false;
+        }
+    }
+    if (!db.commit()) {
+        m_lastError = db.lastError().text();
         return false;
     }
     emit dutyTypesChanged();

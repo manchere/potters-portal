@@ -23,6 +23,8 @@ public slots:
     bool addDutyType(DutyType &dutyType);
     bool updateDutyType(const DutyType &dutyType);
     bool removeDutyType(int id);
+    // Puts the duty types in this order (ids first to last); others keep theirs.
+    bool reorderDutyTypes(const QVector<int> &ids);
 
 signals:
     void dutyTypesChanged();
