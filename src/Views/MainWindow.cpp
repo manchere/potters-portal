@@ -32,9 +32,8 @@
 
 namespace {
 
-// Sidebar / stack pages: Schedule, Attendance, then one per Section.
-constexpr int kAttendancePage = 1;
-constexpr int kFirstSectionPage = 2;
+// Sidebar / stack pages: Schedule, then one per Section (Attendance first).
+constexpr int kFirstSectionPage = 1;
 
 constexpr int kResizeMargin = 6;
 
@@ -344,10 +343,7 @@ void MainWindow::applyAccess()
     m_settingsView->setAdminMode(isAdmin);
     m_settingsView->setCanChangeTheme(rights.section(Section::Settings).update);
 
-    // Attendance (page 1): the Ushering team and Admins.
-    const bool canRecord = m_sundayRecordController.canRecord(m_currentUser);
-    m_sidebar->setPageVisible(kAttendancePage, canRecord);
-    m_attendanceView->setCurrentUser(m_currentUser);
+    m_attendanceView->setAccess(m_currentUser, rights.section(Section::Attendance));
 
     // The pages after it, in the same order as allSections().
     const QVector<Section> sections = allSections();
@@ -355,8 +351,7 @@ void MainWindow::applyAccess()
         m_sidebar->setPageVisible(i + kFirstSectionPage, rights.section(sections[i]).view);
     }
     const int current = m_sidebar->currentIndex();
-    if ((current == kAttendancePage && !canRecord)
-        || (current >= kFirstSectionPage && !rights.section(sections[current - kFirstSectionPage]).view)) {
+    if (current >= kFirstSectionPage && !rights.section(sections[current - kFirstSectionPage]).view) {
         m_sidebar->setCurrentIndex(0);
     }
 

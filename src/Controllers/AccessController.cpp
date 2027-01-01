@@ -57,9 +57,12 @@ AccessRights AccessController::rightsFor(const User &user, const QDate &upcoming
         // Rules unreadable (e.g. the table isn't there yet): fall back to
         // the defaults migration 0025 sets for everyone -- every tab can be
         // opened and feedback can be sent, nothing else can be changed.
+        // Attendance holds the offering, so it stays closed.
         m_lastError = query.lastError().text();
         for (Section section : allSections()) {
-            rights.grant(section, SectionAccess{true, section == Section::Feedback, false, false});
+            if (section != Section::Attendance) {
+                rights.grant(section, SectionAccess{true, section == Section::Feedback, false, false});
+            }
         }
         return rights;
     }

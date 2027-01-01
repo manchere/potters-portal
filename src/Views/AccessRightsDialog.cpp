@@ -170,6 +170,7 @@ AccessRightsDialog::AccessRightsDialog(
 QString AccessRightsDialog::sectionName(Section section)
 {
     switch (section) {
+    case Section::Attendance: return tr("Attendance");
     case Section::Reports: return tr("Reports");
     case Section::Songs: return tr("Songs");
     case Section::Inventory: return tr("Inventory");
@@ -183,9 +184,14 @@ QString AccessRightsDialog::sectionName(Section section)
 QString AccessRightsDialog::actionMeaning(Section section, AccessAction action)
 {
     if (action == AccessAction::View) {
-        return tr("Open the %1 tab").arg(sectionName(section));
+        return section == Section::Attendance ? tr("Open the Attendance tab: see the counts and the offering")
+                                              : tr("Open the %1 tab").arg(sectionName(section));
     }
     switch (section) {
+    case Section::Attendance:
+        return action == AccessAction::Create ? tr("Record a Sunday's attendance and offering")
+             : action == AccessAction::Update ? tr("Change a Sunday already recorded")
+                                              : tr("Delete a Sunday's record");
     case Section::Reports:
         return tr("Save reports as a web page or spreadsheet");
     case Section::Songs:

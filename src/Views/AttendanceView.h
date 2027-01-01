@@ -3,6 +3,7 @@
 #include <QVector>
 #include <QWidget>
 
+#include "Models/AccessRights.h"
 #include "Models/SundayRecord.h"
 #include "Models/User.h"
 
@@ -16,8 +17,8 @@ class SundayRecordController;
 // entered them from the mobile app or here.
 // A period picker, totals and averages for it, and CSV export.
 //
-// Shown to the Ushering team and Admins (SundayRecordController::canRecord);
-// they can record or correct a Sunday. Only Admins delete one.
+// Who sees it and who may record, change or delete a Sunday is the
+// Attendance section of the access rights.
 class AttendanceView : public QWidget
 {
     Q_OBJECT
@@ -25,7 +26,7 @@ class AttendanceView : public QWidget
 public:
     explicit AttendanceView(SundayRecordController *controller, QWidget *parent = nullptr);
 
-    void setCurrentUser(const User &user);
+    void setAccess(const User &user, const SectionAccess &access);
 
 public slots:
     void refresh();
@@ -44,6 +45,7 @@ private:
 
     SundayRecordController *m_controller = nullptr;
     User m_user;
+    SectionAccess m_access;
     QVector<SundayRecord> m_records;
 
     QComboBox *m_periodCombo = nullptr;

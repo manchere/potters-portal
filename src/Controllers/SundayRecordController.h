@@ -9,10 +9,9 @@
 // Sunday attendance and offering (sunday_records table), shared by the
 // desktop Attendance page and the API server.
 //
-// Who may record: Admins, and members of the Ushering team -- any team
-// whose name mentions "usher" (or the French "huissier"), so renaming it
-// "Ushers" keeps working. Only Sundays that have come (today or earlier)
-// can be recorded.
+// Who may see, record, change or delete is the Attendance section of the
+// access rights (AccessController). Only Sundays that have come (today or
+// earlier) can be recorded.
 class SundayRecordController : public QObject
 {
     Q_OBJECT
@@ -25,7 +24,6 @@ public:
     // Records from fromDate to toDate (inclusive), latest first.
     QVector<SundayRecord> recordsBetween(const QDate &fromDate, const QDate &toDate) const;
 
-    bool canRecord(const User &user) const;
     // A Sunday, today or earlier.
     static bool isRecordableDate(const QDate &date);
 

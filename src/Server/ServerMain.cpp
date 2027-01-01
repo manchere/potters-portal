@@ -604,7 +604,7 @@ int main(int argc, char **argv)
     // What the signed-in member may do, per section, so the app shows only
     // the screens and buttons they can use. The routes check again anyway.
     server.route("/api/access/me", QHttpServerRequest::Method::Get,
-                 [&sessionController, &userController, &accessController, &sundayRecordController](const QHttpServerRequest &request) {
+                 [&sessionController, &userController, &accessController](const QHttpServerRequest &request) {
         User currentUser;
         if (!requireAuth(request, sessionController, userController, currentUser)) {
             return errorResponse(QStringLiteral("authentication required"), StatusCode::Unauthorized);
@@ -617,7 +617,9 @@ int main(int argc, char **argv)
         return QHttpServerResponse(QJsonObject{
             {QStringLiteral("is_admin"), currentUser.isAdmin()},
             {QStringLiteral("can_manage_schedule"), currentUser.isAdmin()},
-            {QStringLiteral("can_record_sundays"), sundayRecordController.canRecord(currentUser)},
+            // Older app builds look at this instead of sections.attendance.
+            {QStringLiteral("can_record_sundays"),
+             rights.section(Section::Attendance).create || rights.section(Section::Attendance).update},
             {QStringLiteral("sections"), sections},
         });
     });
@@ -847,8 +849,8 @@ int main(int argc, char **argv)
     });
 
     // --- Sunday attendance and offering ----------------------------------------
-    // Ushers (the Ushering team) and Admins only -- reading too, since it
-    // holds the offering figures.
+    // The Attendance section of the access rights: view (reading too, since
+    // it holds the offering figures), create a Sunday, update a recorded one.
     const auto sundayRecordToJson = [](const SundayRecord &record) {
         return QJsonObject{
             {QStringLiteral("service_date"), record.serviceDate.toString(Qt::ISODate)},
@@ -859,22 +861,12 @@ int main(int argc, char **argv)
             {QStringLiteral("updated_at"), record.updatedAt.isValid() ? QJsonValue(record.updatedAt.toUTC().toString(Qt::ISODate)) : QJsonValue()},
         };
     };
-    const auto deniedUnlessUsher = [&sessionController, &userController, &sundayRecordController](
-                                       const QHttpServerRequest &request, User &outUser) -> std::optional<QHttpServerResponse> {
-        if (!requireAuth(request, sessionController, userController, outUser)) {
-            return errorResponse(QStringLiteral("authentication required"), StatusCode::Unauthorized);
-        }
-        if (!sundayRecordController.canRecord(outUser)) {
-            return errorResponse(QStringLiteral("only the Ushering team or an Admin can do this"), StatusCode::Forbidden);
-        }
-        return std::nullopt;
-    };
 
     // ?from=YYYY-MM-DD&to=YYYY-MM-DD (default: the last 12 weeks); latest first.
     server.route("/api/sunday-records", QHttpServerRequest::Method::Get,
-                 [&sundayRecordController, deniedUnlessUsher, sundayRecordToJson](const QHttpServerRequest &request) {
+                 [&sundayRecordController, denied, sundayRecordToJson](const QHttpServerRequest &request) {
         User currentUser;
-        if (auto error = deniedUnlessUsher(request, currentUser)) {
+        if (auto error = denied(request, Section::Attendance, AccessAction::View, currentUser)) {
             return std::move(*error);
         }
         const QUrlQuery query(request.url());
@@ -898,9 +890,9 @@ int main(int argc, char **argv)
 
     // The record for one Sunday, or null when nobody has entered it yet.
     server.route("/api/sunday-records/<arg>", QHttpServerRequest::Method::Get,
-                 [&sundayRecordController, deniedUnlessUsher, sundayRecordToJson](const QString &dateStr, const QHttpServerRequest &request) {
+                 [&sundayRecordController, denied, sundayRecordToJson](const QString &dateStr, const QHttpServerRequest &request) {
         User currentUser;
-        if (auto error = deniedUnlessUsher(request, currentUser)) {
+        if (auto error = denied(request, Section::Attendance, AccessAction::View, currentUser)) {
             return std::move(*error);
         }
         const QDate date = QDate::fromString(dateStr, Qt::ISODate);
@@ -917,12 +909,14 @@ int main(int argc, char **argv)
 
     // Body: {attendance, offering_cents (or null), notes}.
     server.route("/api/sunday-records/<arg>", QHttpServerRequest::Method::Put,
-                 [&sundayRecordController, deniedUnlessUsher, sundayRecordToJson](const QString &dateStr, const QHttpServerRequest &request) {
+                 [&sundayRecordController, denied, sundayRecordToJson](const QString &dateStr, const QHttpServerRequest &request) {
+        const QDate date = QDate::fromString(dateStr, Qt::ISODate);
+        // Recording a Sunday is create; changing one already recorded, update.
+        const bool exists = date.isValid() && sundayRecordController.recordFor(date).exists();
         User currentUser;
-        if (auto error = deniedUnlessUsher(request, currentUser)) {
+        if (auto error = denied(request, Section::Attendance, exists ? AccessAction::Update : AccessAction::Create, currentUser)) {
             return std::move(*error);
         }
-        const QDate date = QDate::fromString(dateStr, Qt::ISODate);
         if (!SundayRecordController::isRecordableDate(date)) {
             return errorResponse(QStringLiteral("only a Sunday that has come can be recorded"), StatusCode::BadRequest);
         }

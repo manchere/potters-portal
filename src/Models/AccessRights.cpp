@@ -32,12 +32,13 @@ SectionAccess &SectionAccess::operator|=(const SectionAccess &other)
 
 QVector<Section> allSections()
 {
-    return {Section::Reports, Section::Songs, Section::Inventory, Section::Taxonomy, Section::Feedback, Section::Settings};
+    return {Section::Attendance, Section::Reports, Section::Songs, Section::Inventory, Section::Taxonomy, Section::Feedback, Section::Settings};
 }
 
 QString sectionKey(Section section)
 {
     switch (section) {
+    case Section::Attendance: return QStringLiteral("attendance");
     case Section::Reports: return QStringLiteral("reports");
     case Section::Songs: return QStringLiteral("songs");
     case Section::Inventory: return QStringLiteral("inventory");

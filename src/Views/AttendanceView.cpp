@@ -269,9 +269,10 @@ AttendanceView::AttendanceView(SundayRecordController *controller, QWidget *pare
     updateButtons();
 }
 
-void AttendanceView::setCurrentUser(const User &user)
+void AttendanceView::setAccess(const User &user, const SectionAccess &access)
 {
     m_user = user;
+    m_access = access;
     updateButtons();
     if (isVisible() || m_records.isEmpty()) {
         refresh();
@@ -344,12 +345,11 @@ QDate AttendanceView::selectedDate() const
 
 void AttendanceView::updateButtons()
 {
-    const bool canRecord = m_controller->canRecord(m_user);
     const bool selected = selectedDate().isValid();
-    m_recordButton->setVisible(canRecord);
-    m_editButton->setVisible(canRecord);
+    m_recordButton->setVisible(m_access.create);
+    m_editButton->setVisible(m_access.update);
     m_editButton->setEnabled(selected);
-    m_deleteButton->setVisible(m_user.isAdmin());
+    m_deleteButton->setVisible(m_access.remove);
     m_deleteButton->setEnabled(selected);
     m_exportButton->setEnabled(!m_records.isEmpty());
 }
@@ -372,7 +372,7 @@ void AttendanceView::recordClicked()
 void AttendanceView::editClicked()
 {
     const QDate date = selectedDate();
-    if (date.isValid() && m_controller->canRecord(m_user)) {
+    if (date.isValid() && m_access.update) {
         editSunday(date);
     }
 }
@@ -380,13 +380,25 @@ void AttendanceView::editClicked()
 void AttendanceView::editSunday(const QDate &date)
 {
     const SundayRecord existing = m_controller->recordFor(date);
+    if (existing.exists() ? !m_access.update : !m_access.create) {
+        return;
+    }
     SundayRecordDialog dialog(date, existing, !existing.exists(), this);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
     const SundayRecord record = dialog.record();
-    // Picking a Sunday that already has a record replaces it, so ask.
-    if (!existing.exists() && record.serviceDate != date && m_controller->recordFor(record.serviceDate).exists()
+    // Picking a Sunday that already has a record replaces it, so ask (and
+    // only someone who may change records can).
+    const bool replaces = !existing.exists() && record.serviceDate != date
+        && m_controller->recordFor(record.serviceDate).exists();
+    if (replaces && !m_access.update) {
+        MessageDialog::critical(this, tr("Record Sunday"),
+            tr("%1 is already recorded, and you can't change recorded Sundays.")
+                .arg(QLocale().toString(record.serviceDate, QStringLiteral("d MMMM yyyy"))));
+        return;
+    }
+    if (replaces
         && MessageDialog::question(this, tr("Record Sunday"),
                tr("%1 is already recorded. Replace it?")
                    .arg(QLocale().toString(record.serviceDate, QStringLiteral("d MMMM yyyy"))))
@@ -408,7 +420,7 @@ void AttendanceView::editSunday(const QDate &date)
 void AttendanceView::deleteClicked()
 {
     const QDate date = selectedDate();
-    if (!date.isValid() || !m_user.isAdmin()) {
+    if (!date.isValid() || !m_access.remove) {
         return;
     }
     if (MessageDialog::question(this, tr("Delete Record"),

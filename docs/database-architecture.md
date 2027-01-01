@@ -81,7 +81,7 @@ plain text — see [security.md](security.md).
 | `songs` | Worship song library | `title`, `artist`, `song_key`, `link`, `lyrics` |
 | `feedback` | Bug reports, feature requests, profile-change requests | `kind` (`bug` / `feature` / `profile`), `member_id`, `subject`, `details`, `status` (`open` / `done`) |
 | `notifications` | Each member's inbox (the bell in both apps) | `user_id`, `kind`, `data` (JSON), `read_at` (empty = unread) |
-| `access_rules` | Who may view / create / update / delete in each app section | `subject_kind` (`everyone` / `member` / `team` / `duty`), `subject_id`, `section` (`reports`, `songs`, `inventory`, `taxonomy`, `feedback`, `settings`), `can_view`, `can_create`, `can_update`, `can_delete` |
+| `access_rules` | Who may view / create / update / delete in each app section | `subject_kind` (`everyone` / `member` / `team` / `duty`), `subject_id`, `section` (`attendance`, `reports`, `songs`, `inventory`, `taxonomy`, `feedback`, `settings`), `can_view`, `can_create`, `can_update`, `can_delete` |
 
 `access_rules` has one row per *(who, section)*. `subject_id` is a `users.id`,
 `teams.id` or `duty_types.id` depending on `subject_kind` (0 for `everyone`).

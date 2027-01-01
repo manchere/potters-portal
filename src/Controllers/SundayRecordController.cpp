@@ -65,29 +65,6 @@ QVector<SundayRecord> SundayRecordController::recordsBetween(const QDate &fromDa
     return records;
 }
 
-bool SundayRecordController::canRecord(const User &user) const
-{
-    if (user.id() < 0) {
-        return false;
-    }
-    if (user.isAdmin()) {
-        return true;
-    }
-    if (user.teamId() <= 0) {
-        return false;
-    }
-    Database::ensureConnected();
-    QSqlQuery query;
-    query.prepare(QStringLiteral(
-        "SELECT 1 FROM teams WHERE id = :id AND (name ILIKE '%usher%' OR name ILIKE '%huissier%')"));
-    query.bindValue(QStringLiteral(":id"), user.teamId());
-    if (!query.exec()) {
-        m_lastError = query.lastError().text();
-        return false;
-    }
-    return query.next();
-}
-
 bool SundayRecordController::isRecordableDate(const QDate &date)
 {
     return date.isValid() && date.dayOfWeek() == Qt::Sunday && date <= QDate::currentDate();

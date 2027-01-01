@@ -13,6 +13,7 @@
 
 enum class Section
 {
+    Attendance,
     Reports,
     Songs,
     Inventory,
@@ -51,7 +52,7 @@ struct SectionAccess
     SectionAccess &operator|=(const SectionAccess &other);
 };
 
-// The sections in sidebar order.
+// The sections in sidebar order (after Schedule).
 QVector<Section> allSections();
 // How a section is stored in access_rules.section ("reports", ...).
 QString sectionKey(Section section);
